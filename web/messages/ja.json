@@ -157,7 +157,10 @@
   "nav": {
     "group": {
       "function": "機能",
-      "system": "システム"
+      "system": "システム",
+      "operations": "運用",
+      "security": "セキュリティ",
+      "platform": "プラットフォーム"
     },
     "item": {
       "agents": "エージェント",

@@ -89,7 +89,7 @@ function hasSubItems(item: NavMainItem): item is NavMainParentItem {
 
 // 그룹 번호 → nav.group.* 메시지 키. 사이드바 라벨은 데이터(sidebar-items.ts)가 아니라
 // 렌더 시점에 useTranslations 로 번역한다. 매핑이 없는 그룹은 원문 label 로 떨어진다.
-const GROUP_MESSAGE_KEY: Record<number, string> = { 1: "function", 2: "system" };
+const GROUP_MESSAGE_KEY: Record<number, string> = { 1: "operations", 2: "security", 3: "platform" };
 
 export function NavMain({ items }: NavMainProps) {
   const t = useTranslations("nav");

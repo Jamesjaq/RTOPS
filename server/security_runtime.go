@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"errors"
 	"log"
 	"net/http"
@@ -136,6 +137,14 @@ func (s *Server) secListDecisions(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeErr(w, 500, err.Error())
 		return
+	}
+	// A decision without signals stores NULL; the UI (and the documented
+	// PolicySignal[] contract) expects an array, so normalize it here rather
+	// than making every consumer special-case null.
+	for i := range decisions {
+		if len(decisions[i].Signals) == 0 {
+			decisions[i].Signals = json.RawMessage("[]")
+		}
 	}
 	writeJSON(w, 200, map[string]any{"decisions": decisions})
 }

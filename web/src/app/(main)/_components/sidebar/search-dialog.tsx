@@ -35,7 +35,7 @@ type SearchItem = {
 };
 
 // 그룹 번호 → nav.group.* 키. nav-main 과 같은 매핑을 쓴다.
-const GROUP_MESSAGE_KEY: Record<number, string> = { 1: "function", 2: "system" };
+const GROUP_MESSAGE_KEY: Record<number, string> = { 1: "operations", 2: "security", 3: "platform" };
 function groupHeadingKey(groupId: number): string {
   const k = GROUP_MESSAGE_KEY[groupId];
   return k ? `group.${k}` : `group.${groupId}`;

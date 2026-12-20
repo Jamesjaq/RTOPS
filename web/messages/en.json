@@ -157,7 +157,10 @@
   "nav": {
     "group": {
       "function": "Features",
-      "system": "System"
+      "system": "System",
+      "operations": "Operations",
+      "security": "Security",
+      "platform": "Platform"
     },
     "item": {
       "agents": "Agents",

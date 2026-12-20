@@ -157,7 +157,10 @@
   "nav": {
     "group": {
       "function": "기능",
-      "system": "시스템"
+      "system": "시스템",
+      "operations": "운영",
+      "security": "보안",
+      "platform": "플랫폼"
     },
     "item": {
       "agents": "에이전트",

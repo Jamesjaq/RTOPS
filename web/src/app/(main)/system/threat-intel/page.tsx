@@ -811,7 +811,7 @@ export default function ThreatIntelPage() {
                       <TableCell className="max-w-[420px]">
                         <div>{d.reason || "—"}</div>
                         <div className="mt-0.5 text-muted-foreground text-xs">
-                          {d.signals.map((s) => s.id).join(", ")}
+                          {(d.signals ?? []).map((s) => s.id).join(", ")}
                           {d.confidence ? ` · conf ${d.confidence.toFixed(2)}` : ""}
                         </div>
                       </TableCell>

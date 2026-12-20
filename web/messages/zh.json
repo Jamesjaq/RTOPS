@@ -157,7 +157,10 @@
   "nav": {
     "group": {
       "function": "功能",
-      "system": "系统"
+      "system": "系统",
+      "operations": "运营",
+      "security": "安全",
+      "platform": "平台"
     },
     "item": {
       "agents": "智能体",
