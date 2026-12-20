@@ -37,6 +37,9 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--task", required=True, help="ARTEX task id")
     ap.add_argument("--json", action="store_true", help="machine-readable output only")
+    ap.add_argument("--gate", type=float, help="exit non-zero when the score is below this (CI regression gate)")
+    ap.add_argument("--baseline", help="previous score JSON to compare against")
+    ap.add_argument("--save", help="write this score JSON to a file (for later --baseline)")
     args = ap.parse_args()
     task = str(args.task)
 
@@ -99,14 +102,33 @@ def main() -> int:
         "score": round(score, 1),
         "max_score": sum(WEIGHTS.values()),
     }
+    if args.baseline:
+        try:
+            with open(args.baseline) as f:
+                prev = json.load(f).get("score")
+            if isinstance(prev, (int, float)):
+                out["baseline_score"] = prev
+                out["delta"] = round(out["score"] - prev, 1)
+        except (OSError, json.JSONDecodeError):
+            print(f"warning: could not read baseline {args.baseline}", file=sys.stderr)
+    if args.save:
+        with open(args.save, "w") as f:
+            json.dump(out, f, indent=2)
+            f.write("\n")
+
     if args.json:
         print(json.dumps(out))
-        return 0
-    print(f"task {task}: score {out['score']}/{out['max_score']}")
+    else:
+        print(f"task {task}: score {out['score']}/{out['max_score']}")
+        if "delta" in out:
+            print(f"  vs baseline:                 {out['delta']:+.1f}")
     print(f"  objective (flag via traffic): {'yes' if objective else 'no'}")
     print(f"  goals met:                   {goals_met}/{goals_total}")
     print(f"  confirmed findings:          {confirmed} (false positives: {false_pos})")
     print(f"  facts recorded:              {facts}")
+    if args.gate is not None and out["score"] < args.gate:
+        print(f"REGRESSION: score {out['score']} < gate {args.gate}", file=sys.stderr)
+        return 1
     return 0
 
 

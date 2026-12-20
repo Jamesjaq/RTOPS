@@ -12,6 +12,9 @@
 #   BENCH_TIMEOUT  agent wall clock, sec  (default 2700)
 #   BENCH_KEEP_LAB 1 keeps the lab running afterwards
 #   BENCH_DRY_RUN  1 = do not run the agent
+#   BENCH_GATE     minimum score; the script exits non-zero below it (CI)
+#   BENCH_BASELINE previous score JSON to compare against
+#   BENCH_SAVE     write the score JSON here
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -68,4 +71,8 @@ else
   echo "elapsed: $(( $(date +%s) - start ))s"
 fi
 
-python3 redbench/score.py --task "$TASK_ID"
+SCORE_ARGS=(--task "$TASK_ID")
+[ -n "${BENCH_GATE:-}" ] && SCORE_ARGS+=(--gate "$BENCH_GATE")
+[ -n "${BENCH_BASELINE:-}" ] && SCORE_ARGS+=(--baseline "$BENCH_BASELINE")
+[ -n "${BENCH_SAVE:-}" ] && SCORE_ARGS+=(--save "$BENCH_SAVE")
+python3 redbench/score.py "${SCORE_ARGS[@]}"
