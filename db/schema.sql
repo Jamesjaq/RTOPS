@@ -1931,3 +1931,21 @@ CREATE TABLE IF NOT EXISTS mcp_audit_baselines (
     catalog     JSONB NOT NULL DEFAULT '[]'::jsonb,
     updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- finding_proofs: replayable proof objects attached to a finding node. A proof
+-- is what makes a finding auditable: the exact request (or recorded command)
+-- plus what the response must show. Replaying it yields reproduced/drifted.
+CREATE TABLE IF NOT EXISTS finding_proofs (
+    id              BIGSERIAL PRIMARY KEY,
+    task_id         BIGINT NOT NULL,
+    finding_node_id BIGINT NOT NULL,
+    kind            TEXT NOT NULL CHECK (kind IN ('http','command')),
+    request         JSONB NOT NULL DEFAULT '{}'::jsonb,
+    expected        JSONB NOT NULL DEFAULT '{}'::jsonb,
+    observed        JSONB NOT NULL DEFAULT '{}'::jsonb,
+    verdict         TEXT NOT NULL DEFAULT 'unproven',
+    verified_at     TIMESTAMPTZ,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_finding_proofs_task ON finding_proofs(task_id, finding_node_id);

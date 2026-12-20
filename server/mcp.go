@@ -179,6 +179,8 @@ func (s *Server) mcpTools(context.Context) []mcpserver.Tool {
 	}
 	out = append(out, s.mcpSetAgentTrafficBindingTool(), s.mcpSetFindingStatusTool(),
 		s.mcpEngagementDigestTool(), s.mcpRetrospectiveTool(), s.mcpProposeImprovementsTool())
+	// Proof-carrying findings: attach and replay the evidence of a claim.
+	out = append(out, s.mcpProofTools()...)
 	// Persistent interactive sessions (tmux-backed; nil when tmux is absent).
 	out = append(out, s.mcpSessionTools()...)
 	// Sliver C2 consoles (nil until a Sliver binary is installed).

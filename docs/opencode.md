@@ -96,6 +96,11 @@ Finding workflow: `get_finding_traffic`, `bind_finding_traffic` (both take
 `task_id`), `update_finding_report`, `list_task_findings`,
 `get_task_node_detail`, `set_agent_traffic_binding`, `set_finding_status`.
 
+Proof-carrying findings: `add_proof` (HTTP request or recorded command plus the
+expected observation), `list_proofs`, `replay_proof` and `verify_findings`. A
+replayed HTTP proof is classified reproduced / drifted / unproven, so a report
+can be audited instead of trusted.
+
 MCP ecosystem security: `mcp_audit` connects to an MCP server, inventories its
 catalog, and reports metadata injection, hidden unicode, sensitive references,
 read-only tools with execution parameters, auth/TLS hygiene and rug-pull changes
