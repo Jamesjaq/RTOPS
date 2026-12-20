@@ -8,8 +8,20 @@ description: Command-and-control with Sliver - server/client consoles, listeners
 Authorized engagements only. The C2 infrastructure is yours; keep every host,
 listener and implant inside the agreed scope.
 
-Drive Sliver through the `c2_*` MCP tools (or the raw `session_*` tools):
+Two interfaces, structured first:
 
+**Structured (gRPC, preferred)** - available once an operator config exists
+(`~/.sliver-client/configs/*.cfg`, or `ARTEX_SLIVER_CONFIG`):
+- `c2_sliver_version`, `c2_sliver_sessions`, `c2_sliver_beacons`,
+  `c2_sliver_jobs`, `c2_sliver_loot`
+- `c2_sliver_mtls_listener` {host, port}
+- `c2_sliver_exec` {session_id, path, args}
+- `c2_sliver_upload` / `c2_sliver_download` {session_id, remote_path, ...}
+- `c2_sliver_kill` {session_id}
+Pass `task_id` where the schema allows it so the ARTEX guard evaluates the action.
+
+**Console (interactive fallback)** - for what the structured tools do not
+cover yet (e.g. `generate`):
 - `c2_status` - binaries, open consoles, client configs, server data dir
 - `c2_open` - open the `server` or `client` console in a persistent session
 - `c2_send` / `c2_read` - type into the console / read its output

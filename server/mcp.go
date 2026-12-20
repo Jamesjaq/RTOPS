@@ -183,6 +183,8 @@ func (s *Server) mcpTools(context.Context) []mcpserver.Tool {
 	out = append(out, s.mcpSessionTools()...)
 	// Sliver C2 consoles (nil until a Sliver binary is installed).
 	out = append(out, s.mcpC2Tools()...)
+	// Structured Sliver C2 over gRPC (nil until an operator config exists).
+	out = append(out, s.mcpStructuredC2Tools()...)
 	// Purple loop: detection import lifecycle + the safety lab.
 	out = append(out, s.mcpPurpleTools()...)
 	return out
