@@ -12,6 +12,7 @@ import {
   NetworkIcon,
   ShieldCheckIcon,
   TargetIcon,
+  TerminalSquareIcon,
   ZapIcon,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -502,6 +503,19 @@ export default function DashboardPage() {
           <p className="text-xs text-muted-foreground">{t("subtitle")}</p>
         </div>
       </div>
+
+      {/* External-agent mode: no ARTEX LLM configured, OpenCode is the operator.
+          The console is read-only in this mode, so say it plainly instead of
+          letting the chat/LLM cards imply the platform is idle by mistake. */}
+      {stats && !stats.llm_configured && (
+        <div className="flex items-start gap-2 rounded-lg border border-dashed bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+          <TerminalSquareIcon className="mt-0.5 size-4 shrink-0 text-emerald-500" />
+          <p>
+            <span className="font-medium text-foreground">Console only.</span> No ARTEX LLM is configured:
+            the engagement runs in OpenCode. This console shows the graph, findings, traffic and approvals.
+          </p>
+        </div>
+      )}
 
       {/* ── Row 1: 5 stat cards ── */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">

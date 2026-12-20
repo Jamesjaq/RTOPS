@@ -243,6 +243,16 @@ docker compose up -d          # brings up the artex image + postgres together
 
 The image bundles common tools (ripgrep, curl, vim, npm, nmap, and more), and when brought up with compose, `./skills` and `./data` are bind-mounted to the host and survive container recreation.
 
+### One-line OpenCode setup (agent in the TUI, no ARTEX LLM)
+
+To drive ARTEX from the OpenCode TUI instead of the web chat:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Jamesjaq/RTOPS/main/install-opencode.sh | bash
+```
+
+The script clones this repository to `~/.local/share/rtops` and installs the ARTEX MCP server, the `artex-pentester` agent, the `/pentest` and `/artex-status` commands, the `artex-guard` plugin and the ARTEX skills into your OpenCode configuration. Start the ARTEX backend, run `opencode`, and pick the agent. See [docs/opencode.md](docs/opencode.md) for the details and environment options.
+
 ### Other installation methods
 
 Upstream provides several methods: an install script (`./install.sh`), precompiled binaries (Releases), and a single-binary build from source. The commands and full procedure are collected in the "安装" (Installation) section of [`README.zh.md`](README.zh.md#安装) (in Chinese); the essentials are reproduced below.
@@ -278,6 +288,8 @@ Upstream provides several methods: an install script (`./install.sh`), precompil
 ```
 
 **LLM:** `export ANTHROPIC_API_KEY=sk-...` (or `OPENAI_API_KEY`), or enter it on the UI's "LLM settings" page. Optional environment variables: `ARTEX_LLM_PROVIDER` / `ARTEX_LLM_MODEL` / `ARTEX_LLM_BASE_URL` / `ARTEX_LLM_PROXY`. To use a domestic or open model, point `ARTEX_LLM_BASE_URL` at an OpenAI-compatible endpoint.
+
+**No ARTEX LLM (OpenCode as the agent):** the `/mcp` endpoint exposes ARTEX's graph, asset, finding and traffic tools to an external MCP agent, so you can prompt OpenCode directly and ARTEX needs no model or API key. See [docs/opencode.md](docs/opencode.md).
 
 **Output language:** this edition forces user-facing output into the selected language (English by default) via a small, code-fixed directive appended to each role's system prompt (it does not translate the reasoning body). Switch languages in Settings, or adapt that directive in `agent/prompt.go` (`langDirective`).
 

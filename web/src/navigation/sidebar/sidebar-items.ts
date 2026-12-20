@@ -1,26 +1,18 @@
 import {
   Activity,
   Ban,
-  BellRing,
-  Bot,
-  Brain,
   Bug,
   ClipboardList,
-  FolderOpen,
-  FolderSync,
   LayoutDashboard,
   type LucideIcon,
-  MessageSquare,
   Network,
   Plug,
   Radar,
-  Radio,
   ScrollText,
   Settings2,
   ShieldAlert,
   Sparkles,
   Target,
-  Terminal,
   Users,
   Wrench,
 } from "lucide-react";
@@ -63,40 +55,43 @@ export interface NavGroup {
   items: NavMainItem[];
 }
 
+// Info-first navigation: in the OpenCode-driven deployment the console is for
+// reading state (targets, findings, evidence, activity), not for operating the
+// platform. Configuration pages that only matter to ARTEX's own LLM engine
+// (chat, commands, LLM, agents, notifications, ...) are deliberately left out;
+// they remain reachable by URL.
 export const sidebarItems: NavGroup[] = [
   {
     id: 1,
-    label: "功能",
+    label: "Operations",
     items: [
-      { id: "dashboard", title: "仪表盘", url: "/dashboard", icon: LayoutDashboard },
-      { id: "chat", title: "对话", url: "/chat", icon: MessageSquare },
-      { id: "tasks", title: "任务", url: "/function/tasks", icon: Target },
-      { id: "findings", title: "发现", url: "/function/findings", icon: Bug },
-      { id: "traffic", title: "流量", url: "/function/traffic", icon: Activity },
-      { id: "commands", title: "工具执行", url: "/function/commands", icon: Terminal },
-      { id: "llm-records", title: "LLM 录制", url: "/function/llm-records", icon: Radio },
-      { id: "assets", title: "资产", url: "/function/assets", icon: Network },
-      { id: "sync", title: "资产同步", url: "/function/sync", icon: FolderSync },
-      { id: "workspace", title: "工作空间", url: "/function/workspace", icon: FolderOpen },
+      { id: "dashboard", title: "Dashboard", url: "/dashboard", icon: LayoutDashboard },
+      { id: "tasks", title: "Tasks", url: "/function/tasks", icon: Target },
+      { id: "findings", title: "Findings", url: "/function/findings", icon: Bug },
+      { id: "assets", title: "Assets", url: "/function/assets", icon: Network },
+      { id: "traffic", title: "Traffic", url: "/function/traffic", icon: Activity },
     ],
   },
   {
     id: 2,
-    label: "系统",
+    label: "Security",
     items: [
-      { id: "llm", title: "LLM", url: "/system/llm", icon: Brain },
-      { id: "agents", title: "Agent", url: "/system/agents", icon: Bot },
+      { id: "approvals", title: "Approvals", url: "/system/intercept/approvals", icon: ClipboardList },
+      { id: "intercept", title: "Intercept rules", url: "/system/intercept", icon: ShieldAlert },
+      { id: "asset-intercept", title: "Asset intercept", url: "/system/intercept/assets", icon: Ban },
+      { id: "threat-intel", title: "Threat intel", url: "/system/threat-intel", icon: Radar },
+    ],
+  },
+  {
+    id: 3,
+    label: "Platform",
+    items: [
       { id: "mcp", title: "MCP", url: "/system/mcp", icon: Plug },
-      { id: "skills", title: "Skill", url: "/system/skills", icon: Sparkles },
-      { id: "tools", title: "工具", url: "/system/tools", icon: Wrench },
-      { id: "notify", title: "通知推送", url: "/system/notify", icon: BellRing },
-      { id: "threat-intel", title: "情报中心", url: "/system/threat-intel", icon: Radar },
-      { id: "intercept", title: "拦截规则", url: "/system/intercept", icon: ShieldAlert },
-      { id: "asset-intercept", title: "资产拦截", url: "/system/intercept/assets", icon: Ban },
-      { id: "approvals", title: "审批记录", url: "/system/intercept/approvals", icon: ClipboardList },
-      { id: "users", title: "用户与角色", url: "/system/users", icon: Users },
-      { id: "logs", title: "日志", url: "/system/logs", icon: ScrollText },
-      { id: "settings", title: "系统配置", url: "/system/settings", icon: Settings2 },
+      { id: "skills", title: "Skills", url: "/system/skills", icon: Sparkles },
+      { id: "tools", title: "Tools", url: "/system/tools", icon: Wrench },
+      { id: "users", title: "Users & roles", url: "/system/users", icon: Users },
+      { id: "logs", title: "Logs", url: "/system/logs", icon: ScrollText },
+      { id: "settings", title: "Settings", url: "/system/settings", icon: Settings2 },
     ],
   },
 ];
