@@ -187,6 +187,8 @@ func (s *Server) mcpTools(context.Context) []mcpserver.Tool {
 	out = append(out, s.mcpStructuredC2Tools()...)
 	// Purple loop: detection import lifecycle + the safety lab.
 	out = append(out, s.mcpPurpleTools()...)
+	// MCP ecosystem security: audit any MCP server's catalog.
+	out = append(out, s.mcpAuditTool())
 	return out
 }
 

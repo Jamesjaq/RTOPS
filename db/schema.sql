@@ -1922,3 +1922,12 @@ CREATE TABLE IF NOT EXISTS sec_release_key_rotations (
 );
 CREATE INDEX IF NOT EXISTS idx_sec_key_rotations_time
     ON sec_release_key_rotations(tenant_id, id DESC);
+
+-- mcp_audit_baselines: the last audited catalog of an MCP server, used to detect
+-- a rug pull (a tool redefined after it was trusted). One row per server URL.
+CREATE TABLE IF NOT EXISTS mcp_audit_baselines (
+    server_url  TEXT PRIMARY KEY,
+    fingerprint TEXT NOT NULL,
+    catalog     JSONB NOT NULL DEFAULT '[]'::jsonb,
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
