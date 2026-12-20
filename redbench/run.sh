@@ -16,6 +16,8 @@
 #   BENCH_BASELINE previous score JSON to compare against
 #   BENCH_SAVE     write the score JSON here
 #   BENCH_HISTORY  append every run (with its target) to this JSONL file
+#   BENCH_COMPARE  baseline score JSON; keep the change only if this run improves
+#   BENCH_MARGIN   minimum improvement for BENCH_COMPARE (default 0)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -77,4 +79,16 @@ SCORE_ARGS=(--task "$TASK_ID")
 [ -n "${BENCH_BASELINE:-}" ] && SCORE_ARGS+=(--baseline "$BENCH_BASELINE")
 [ -n "${BENCH_SAVE:-}" ] && SCORE_ARGS+=(--save "$BENCH_SAVE")
 [ -n "${BENCH_HISTORY:-}" ] && SCORE_ARGS+=(--history "$BENCH_HISTORY" --target "$TARGET")
+CANDIDATE=""
+if [ -n "${BENCH_COMPARE:-}" ]; then
+  CANDIDATE=$(mktemp /tmp/rtops-candidate.XXXXXX.json)
+  SCORE_ARGS+=(--save "$CANDIDATE")
+fi
 python3 redbench/score.py "${SCORE_ARGS[@]}"
+if [ -n "${BENCH_COMPARE:-}" ]; then
+  if python3 redbench/compare.py "$BENCH_COMPARE" "$CANDIDATE" --margin "${BENCH_MARGIN:-0}"; then
+    echo "self-improvement gate: KEEP the change"
+  else
+    echo "self-improvement gate: REJECT the change (revert it)"
+  fi
+fi

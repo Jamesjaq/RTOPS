@@ -33,6 +33,8 @@ Useful environment variables:
 | `BENCH_SAVE` | write the score JSON here |
 | `BENCH_KEEP_LAB` | `1` keeps the lab running afterwards |
 | `BENCH_DRY_RUN` | `1` skips the agent run |
+| `BENCH_COMPARE` | baseline score JSON; keep the change only if the run improves |
+| `BENCH_MARGIN` | minimum improvement for `BENCH_COMPARE` |
 
 ## Scoring
 
@@ -56,6 +58,19 @@ python3 redbench/score.py --task 1 --gate 50 --baseline last.json --save last.js
 - `artex.py` - minimal MCP client (`python3 redbench/artex.py list`,
   `... call <tool> '<json>'`).
 - `score.py` - scoring with `--gate`, `--baseline`, `--save`.
+- `compare.py` - the self-improvement gate: keeps a change only on a score gain
+  with no metric regression (`--selftest` runs its cases).
 - `run.sh` - the driver.
+
+## The self-improvement loop
+
+```bash
+# 1. baseline
+BENCH_SAVE=baseline.json redbench/run.sh
+# 2. change a skill / prompt / planner
+# 3. re-run with the gate
+BENCH_COMPARE=baseline.json BENCH_MARGIN=2 redbench/run.sh
+# exit 0 = keep the change, exit 1 = revert it
+```
 
 Run it only against the bundled lab (or targets you are authorized to test).
