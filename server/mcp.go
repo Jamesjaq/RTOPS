@@ -160,7 +160,96 @@ func (s *Server) mcpTools(context.Context) []mcpserver.Tool {
 			out = append(out, s.mcpPlainTool(t))
 		}
 	}
+	// Finding workflow host tools: the external agent must be able to read
+	// evidence, bind it and write the detailed report, not just create findings.
+	host := map[string]actool.CoreTool{}
+	for _, t := range s.orchestrationTools() {
+		host[t.Name()] = t
+	}
+	for _, spec := range mcpHostToolSpecs {
+		if ht, ok := host[spec.name]; ok {
+			out = append(out, s.mcpHostTool(spec, ht))
+		}
+	}
+	out = append(out, s.mcpSetAgentTrafficBindingTool())
+	// Persistent interactive sessions (tmux-backed; nil when tmux is absent).
+	out = append(out, s.mcpSessionTools()...)
 	return out
+}
+
+// mcpHostToolSpec is a server-level (host) tool exposed over MCP. taskContext
+// injects a required task_id so the tool's provenance checks and the guard see
+// the task the call belongs to.
+type mcpHostToolSpec struct {
+	name        string
+	taskContext bool
+}
+
+var mcpHostToolSpecs = []mcpHostToolSpec{
+	{name: "get_finding_traffic", taskContext: true},
+	{name: "bind_finding_traffic", taskContext: true},
+	{name: "update_finding_report"},
+	{name: "list_task_findings"},
+	{name: "get_task_node_detail"},
+}
+
+// mcpHostTool adapts one host tool. With taskContext it injects task_id, strips
+// it before the call and puts the task on the context (RunInfo for provenance,
+// task context for the guard).
+func (s *Server) mcpHostTool(spec mcpHostToolSpec, probe actool.CoreTool) mcpserver.Tool {
+	schema := probe.InputSchema()
+	if spec.taskContext {
+		schema = withMCPTaskParam(schema, true)
+	}
+	return mcpserver.Tool{
+		Name:        spec.name,
+		Description: probe.Description(),
+		InputSchema: schema,
+		Call: func(ctx context.Context, raw json.RawMessage) (string, bool, error) {
+			if !spec.taskContext {
+				return s.mcpCall(ctx, nil, probe, raw)
+			}
+			args, taskID, err := splitMCPTaskID(raw)
+			if err != nil {
+				return err.Error(), true, nil
+			}
+			task, ok := s.m.Task(strconv.FormatInt(taskID, 10))
+			if !ok {
+				return fmt.Sprintf("task %d not found", taskID), true, nil
+			}
+			ctx = agent.WithRunInfo(ctx, agent.RunInfo{TaskID: taskID})
+			return s.mcpCall(ctx, task, probe, args)
+		},
+	}
+}
+
+// mcpSetAgentTrafficBindingTool exposes the traffic auto-binding toggle, so the
+// external agent can enable bind_finding_traffic without the web UI.
+func (s *Server) mcpSetAgentTrafficBindingTool() mcpserver.Tool {
+	return mcpserver.Tool{
+		Name:        "set_agent_traffic_binding",
+		Description: "Enable or disable agent traffic auto-binding. When enabled, bind_finding_traffic can attach verified traffic evidence to a finding.",
+		InputSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"enabled": map[string]any{"type": "boolean", "description": "true allows binding traffic to findings."},
+			},
+			"required": []any{"enabled"},
+		},
+		Call: func(_ context.Context, raw json.RawMessage) (string, bool, error) {
+			var a struct {
+				Enabled *bool `json:"enabled"`
+			}
+			if err := json.Unmarshal(raw, &a); err != nil || a.Enabled == nil {
+				return "enabled (boolean) is required", true, nil
+			}
+			if err := s.m.pg.SetBool(settingAgentTrafficBinding, *a.Enabled); err != nil {
+				return err.Error(), true, nil
+			}
+			b, _ := json.Marshal(map[string]any{"agent_traffic_binding": *a.Enabled})
+			return string(b), false, nil
+		},
+	}
 }
 
 // mcpToolSet builds the per-call ToolSet. taskID=0 (or an unknown id) yields the
