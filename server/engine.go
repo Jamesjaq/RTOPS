@@ -109,6 +109,7 @@ func retryableWorkerModelError(reason harness.TerminalReason, err error) bool {
 // but idle until an LLM is set.
 type Engine struct {
 	m        *Manager
+	node     string // fleet identity override (tests); empty = nodeHolder()
 	debounce time.Duration
 
 	bc *Broadcaster // live activity pub/sub (SSE)
@@ -726,6 +727,10 @@ func (e *Engine) appendActivity(t *Task, r db.Activity) (int64, error) {
 				log.Printf("[activity] task %s write succeeded on retry %d (worker=%s kind=%s tool=%s)",
 					t.ID, attempt, r.Worker, r.Kind, r.Tool)
 			}
+			// Let other nodes' SSE clients see it too (best effort).
+			if e.m != nil {
+				notifyActivity(context.Background(), e.m.pg, t.ID, id, e.nodeID())
+			}
 			return id, nil
 		}
 		log.Printf("[activity] task %s write failed (attempt %d/3, worker=%s kind=%s tool=%s expID=%d): %v",
@@ -796,13 +801,20 @@ func (e *Engine) Run(ctx context.Context, t *Task) {
 		t.Notify() // already running — just nudge a planning round
 		return
 	}
+	// Active-active: a task belongs to one node at a time.
+	if !e.acquireTaskLease(t.ID) {
+		e.deleteMu.RUnlock()
+		log.Printf("[fleet] task %s is owned by another node - not starting its loops here", t.ID)
+		return
+	}
 	// One trace per task run: every tool, policy and model event for this task
 	// links back to it, so the timeline can be reconstructed without guesswork.
 	ctx = audit.WithTrace(ctx, audit.NewTraceID())
 	e.emitTaskStarted(ctx, t)
-	rt := e.registerTaskRoutines(ctx, t.ID, 1+workers)
+	rt := e.registerTaskRoutines(ctx, t.ID, 2+workers)
 	e.deleteMu.RUnlock()
 	e.touch(t.ID)
+	runTaskRoutine(rt, func(loopCtx context.Context) { e.holdTaskLease(loopCtx, t.ID) })
 	runTaskRoutine(rt, func(loopCtx context.Context) { e.plannerLoop(loopCtx, t) })
 	for i := 0; i < workers; i++ {
 		name := fmt.Sprintf("work#%d", i+1)

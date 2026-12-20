@@ -1237,6 +1237,48 @@ RETURNING id`, s.expID, a.NodeID, utf8Clean(a.Worker), utf8Clean(a.Kind), utf8Cl
 	return id, err
 }
 
+// GetActivity returns one activity row by id (used to materialize a cross-node
+// notification locally).
+func (s *ExplorationStore) GetActivity(id int64) (*Activity, error) {
+	a := &Activity{}
+	var nodeID, mainSeg, inTok, outTok, cacheR, cacheW sql.NullInt64
+	var detail, metadata []byte
+	err := s.db.QueryRow(`
+SELECT id, node_id, COALESCE(worker,''), COALESCE(kind,''), COALESCE(tool,''), COALESCE(tool_use_id,''),
+       is_error, COALESCE(summary,''), COALESCE(detail,''), COALESCE(metadata,'{}'::jsonb), created_at,
+       input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, main_seg
+FROM activity WHERE id=$1`, id).Scan(
+		&a.ID, &nodeID, &a.Worker, &a.Kind, &a.Tool, &a.ToolUseID, &a.IsError, &a.Summary, &detail, &metadata, &a.CreatedAt,
+		&inTok, &outTok, &cacheR, &cacheW, &mainSeg)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	a.Detail = string(detail)
+	a.Metadata = metadata
+	if nodeID.Valid {
+		v := nodeID.Int64
+		a.NodeID = &v
+	}
+	if mainSeg.Valid {
+		v := int(mainSeg.Int64)
+		a.MainSeg = &v
+	}
+	setTok := func(n sql.NullInt64, dst **int) {
+		if n.Valid {
+			v := int(n.Int64)
+			*dst = &v
+		}
+	}
+	setTok(inTok, &a.InputTokens)
+	setTok(outTok, &a.OutputTokens)
+	setTok(cacheR, &a.CacheReadTokens)
+	setTok(cacheW, &a.CacheWriteTokens)
+	return a, nil
+}
+
 // ExplorationDiag probes, at the moment of an activity FK violation (23503), why the
 // parent row is unreachable. It reports whether the exploration row still exists, how
 // many task rows reference it (a live task should keep exactly 1 — and RESTRICT on
