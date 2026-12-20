@@ -1,8 +1,6 @@
 package release
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,6 +17,11 @@ type Package struct {
 	Signature   string          `json:"signature"`
 	PublicKey   string          `json:"public_key"`
 	PackageHash string          `json:"package_hash"`
+	// Algorithm identifiers make the format crypto-agile: a verifier dispatches
+	// on the id instead of assuming Ed25519/SHA-256. Empty means the legacy
+	// default, so packages signed before these fields existed keep verifying.
+	SignatureAlgorithm string `json:"signature_algorithm,omitempty"`
+	HashAlgorithm      string `json:"hash_algorithm,omitempty"`
 }
 
 // MaxPackageBytes bounds what a node will read from disk or the network.
@@ -88,7 +91,7 @@ func verifyPackage(raw []byte) (Package, Payload, error) {
 	if err := json.Unmarshal(pkg.Payload, &payload); err != nil {
 		return Package{}, Payload{}, fmt.Errorf("release payload is corrupt: %w", err)
 	}
-	if err := Verify(pkg.PublicKey, pkg.Signature, payload); err != nil {
+	if err := VerifySignature(pkg.SignatureAlgorithm, pkg.PublicKey, pkg.Signature, payload); err != nil {
 		return Package{}, Payload{}, err
 	}
 	// The stored payload may have been re-serialized (JSONB does not preserve
@@ -98,8 +101,11 @@ func verifyPackage(raw []byte) (Package, Payload, error) {
 	if err != nil {
 		return Package{}, Payload{}, err
 	}
-	sum := sha256.Sum256(canonical)
-	if pkg.PackageHash != "" && hex.EncodeToString(sum[:]) != pkg.PackageHash {
+	wantHash, err := PayloadHash(pkg.HashAlgorithm, canonical)
+	if err != nil {
+		return Package{}, Payload{}, err
+	}
+	if pkg.PackageHash != "" && wantHash != pkg.PackageHash {
 		return Package{}, Payload{}, errors.New("package hash does not match the payload")
 	}
 	return pkg, payload, nil

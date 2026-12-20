@@ -14,6 +14,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/Autumn-27/artex/db"
@@ -85,26 +87,28 @@ func (t *ToolSet) listLoot() actool.CoreTool {
 }
 
 type accessItem struct {
-	Host      string            `json:"host"`
-	Principal string            `json:"principal"`
-	Privilege string            `json:"privilege"`
-	Note      string            `json:"note"`
-	FromIDs   []json.RawMessage `json:"from_ids"`
-	FindingID json.RawMessage   `json:"finding_id"`
-	AssetIDs  []json.RawMessage `json:"asset_ids"`
+	Host          string            `json:"host"`
+	Principal     string            `json:"principal"`
+	Privilege     string            `json:"privilege"`
+	Note          string            `json:"note"`
+	DelegatedFrom string            `json:"delegated_from"`
+	FromIDs       []json.RawMessage `json:"from_ids"`
+	FindingID     json.RawMessage   `json:"finding_id"`
+	AssetIDs      []json.RawMessage `json:"asset_ids"`
 }
 
 func (t *ToolSet) grantAccess() actool.CoreTool {
 	return t.writeExpTool("grant_access",
 		"Record an access level you achieved on a host (user/admin/root/system/domain_admin/cloud_role...). from_ids are the loot or access nodes that enabled it (they get an enables edge into this node); finding_id is the finding that proved it.",
 		obj(map[string]any{
-			"host":       str("hostname/IP"),
-			"principal":  str("user/account you are"),
-			"privilege":  str("user|admin|root|system|domain_admin|cloud_role|other"),
-			"note":       str("how you got it (one line)"),
-			"from_ids":   map[string]any{"type": "array", "items": map[string]any{"type": "integer"}, "description": "loot/access node ids that enabled this"},
-			"finding_id": idp("finding node id that proves it (optional)"),
-			"asset_ids":  map[string]any{"type": "array", "items": map[string]any{"type": "integer"}, "description": "assets for anchoring (optional)"},
+			"host":           str("hostname/IP"),
+			"principal":      str("user/account you are"),
+			"privilege":      str("user|admin|root|system|domain_admin|cloud_role|other"),
+			"note":           str("how you got it (one line)"),
+			"delegated_from": str("principal (or access node id) you hold this access on behalf of - the delegation source"),
+			"from_ids":       map[string]any{"type": "array", "items": map[string]any{"type": "integer"}, "description": "loot/access node ids that enabled this"},
+			"finding_id":     idp("finding node id that proves it (optional)"),
+			"asset_ids":      map[string]any{"type": "array", "items": map[string]any{"type": "integer"}, "description": "assets for anchoring (optional)"},
 		}, "host", "privilege"),
 		func(_ context.Context, in json.RawMessage) (actool.Result, error) {
 			var a accessItem
@@ -121,6 +125,9 @@ func (t *ToolSet) grantAccess() actool.CoreTool {
 			if a.Note != "" {
 				payload["note"] = a.Note
 			}
+			if a.DelegatedFrom != "" {
+				payload["delegated_from"] = a.DelegatedFrom
+			}
 			id, err := t.ts.AddNode(db.KindAccess, payload, 5, "granted", workerOrigin(t), pidList(a.AssetIDs))
 			if err != nil {
 				return actool.Errorf(err.Error()), nil
@@ -131,6 +138,12 @@ func (t *ToolSet) grantAccess() actool.CoreTool {
 					if err := t.ts.Link(from, db.RelEnables, id); err == nil {
 						linked++
 					}
+				}
+			}
+			// A numeric delegated_from is also a graph link (delegation chain).
+			if from := parseAccessID(a.DelegatedFrom); from > 0 {
+				if err := t.ts.Link(from, db.RelEnables, id); err == nil {
+					linked++
 				}
 			}
 			if f := pid(a.FindingID); f > 0 {
@@ -175,32 +188,38 @@ func (t *ToolSet) attackPaths() actool.CoreTool {
 			}
 			nodes := map[int64]map[string]any{}
 			var kinds []int64
-			for _, kind := range []string{db.KindLoot, db.KindAccess} {
+			// Findings join the graph as evidence attached to the access they proved,
+			// so a path can carry the vulnerability severity that made it possible.
+			for _, kind := range []string{db.KindLoot, db.KindAccess, db.KindFinding} {
 				ns, _ := t.ts.ListByKind(kind, 1000)
 				for _, n := range ns {
 					var p map[string]any
 					_ = json.Unmarshal(n.Payload, &p)
 					item := map[string]any{"id": n.ID, "kind": n.Kind, "state": n.State}
-					for _, k := range []string{"type", "label", "host", "principal", "privilege", "username"} {
+					for _, k := range []string{"type", "label", "host", "principal", "privilege", "username", "severity", "vulnclass", "summary"} {
 						if v, ok := p[k]; ok {
 							item[k] = v
 						}
 					}
 					nodes[n.ID] = item
-					kinds = append(kinds, n.ID)
+					if kind != db.KindFinding {
+						kinds = append(kinds, n.ID)
+					}
 				}
 			}
 			edges, _ := t.ts.Edges(10000)
 			adj := map[int64][]int64{}
 			hasParent := map[int64]bool{}
 			for _, e := range edges {
-				if e.Rel != db.RelEnables {
-					continue
-				}
 				if _, ok := nodes[e.From]; !ok {
 					continue
 				}
 				if _, ok := nodes[e.To]; !ok {
+					continue
+				}
+				// enablES is reachability; a finding --derived_from--> access is the
+				// evidence that proved that reachability, so it participates too.
+				if e.Rel != db.RelEnables && !(e.Rel == db.RelDerivedFrom && nodes[e.From]["kind"] == db.KindFinding) {
 					continue
 				}
 				adj[e.From] = append(adj[e.From], e.To)
@@ -229,7 +248,7 @@ func (t *ToolSet) attackPaths() actool.CoreTool {
 				}
 				return true
 			}
-			var paths [][]map[string]any
+			var paths []map[string]any
 			var walk func(id int64, path []int64, seen map[int64]bool)
 			walk = func(id int64, path []int64, seen map[int64]bool) {
 				if len(paths) >= a.MaxPaths || len(path) > accessPathMaxDepth {
@@ -243,7 +262,10 @@ func (t *ToolSet) attackPaths() actool.CoreTool {
 					for _, step := range path {
 						rendered = append(rendered, nodes[step])
 					}
-					paths = append(paths, rendered)
+					severity := chainSeverity(rendered)
+					paths = append(paths, map[string]any{
+						"nodes": rendered, "chain_severity": severity, "severity": severityLabel(severity),
+					})
 				}
 				for _, next := range adj[id] {
 					if !seen[next] {
@@ -254,8 +276,58 @@ func (t *ToolSet) attackPaths() actool.CoreTool {
 			for _, st := range starts {
 				walk(st, nil, map[int64]bool{})
 			}
+			// Most dangerous chain first: a set of individually mild findings can
+			// be critical once chained, and that is the number an operator needs.
+			sort.SliceStable(paths, func(i, j int) bool {
+				return paths[i]["chain_severity"].(float64) > paths[j]["chain_severity"].(float64)
+			})
 			return jsonResult(map[string]any{"roots": len(starts), "paths": paths, "path_count": len(paths)})
 		})
+}
+
+// severityWeights maps the platform's severity vocabulary onto the chain score.
+var severityWeights = map[string]float64{"critical": 10, "high": 7, "medium": 4, "low": 2, "info": 1}
+
+// chainSeverity combines the severities on one path: the worst step plus a
+// bonus per extra hop (a chain is worse than its parts), capped at 10.
+func chainSeverity(steps []map[string]any) float64 {
+	worst := 0.0
+	for _, step := range steps {
+		if w, ok := severityWeights[strings.ToLower(fmt.Sprint(step["severity"]))]; ok && w > worst {
+			worst = w
+		}
+	}
+	if worst == 0 {
+		worst = 1 // an achieved access path is at least informational
+	}
+	chain := worst + 0.5*float64(len(steps)-1)
+	if chain > 10 {
+		chain = 10
+	}
+	return chain
+}
+
+// severityLabel names a chain score in the same vocabulary.
+func severityLabel(weight float64) string {
+	switch {
+	case weight >= 9:
+		return "critical"
+	case weight >= 6:
+		return "high"
+	case weight >= 3:
+		return "medium"
+	default:
+		return "low"
+	}
+}
+
+// parseAccessID accepts a node id written as text ("12"); anything else is 0.
+func parseAccessID(raw string) int64 {
+	v, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
+	if err != nil || v <= 0 {
+		return 0
+	}
+	return v
 }
 
 // workerOrigin is the node origin for externally-driven writes.

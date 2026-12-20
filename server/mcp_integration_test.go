@@ -208,6 +208,16 @@ func TestMCPEndpoint(t *testing.T) {
 	}), "access recorded: %d", &accessID); err != nil || n != 1 || accessID == 0 {
 		t.Fatalf("grant_access did not return an id")
 	}
+	// Delegated authority becomes a world-state predicate.
+	if text, isErr := toolText("grant_access", map[string]any{
+		"task_id": created.ID, "host": "127.0.0.1", "privilege": "user", "delegated_from": "operator",
+	}); isErr {
+		t.Fatalf("grant_access (delegated): %s", text)
+	}
+	if state := must("world_state", map[string]any{"task_id": created.ID}); !strings.Contains(state, "delegated:operator") {
+		t.Fatalf("world_state missing delegated:operator: %s", state)
+	}
+
 	paths := must("attack_paths", map[string]any{"task_id": created.ID, "to_host": "127.0.0.1"})
 	if !strings.Contains(paths, fmt.Sprintf(`"id":%d`, accessID)) {
 		t.Fatalf("attack_paths did not find the access node %d: %s", accessID, paths)

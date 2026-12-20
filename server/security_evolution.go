@@ -372,6 +372,7 @@ func (s *Server) secReleasePackage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="artex-release-v%d.json"`, pkg.Version))
 	writeJSON(w, 200, release.Package{
 		Payload: pkg.Payload, Signature: pkg.Signature, PublicKey: pkg.PublicKey, PackageHash: pkg.Hash,
+		SignatureAlgorithm: release.SigEd25519, HashAlgorithm: release.HashSHA256,
 	})
 }
 

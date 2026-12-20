@@ -251,6 +251,35 @@ func Sign(key ed25519.PrivateKey, p Payload) (string, error) {
 	return hex.EncodeToString(ed25519.Sign(key, raw)), nil
 }
 
+// Algorithm identifiers for the package format. Adding a post-quantum
+// signature later means adding one case to the dispatchers, not changing the
+// wire format.
+const (
+	SigEd25519 = "ed25519"
+	HashSHA256 = "sha256"
+)
+
+// VerifySignature dispatches on the algorithm id (empty = legacy Ed25519).
+func VerifySignature(algorithm, pubHex, sigHex string, p Payload) error {
+	switch strings.ToLower(strings.TrimSpace(algorithm)) {
+	case "", SigEd25519:
+		return Verify(pubHex, sigHex, p)
+	default:
+		return fmt.Errorf("unsupported signature algorithm %q", algorithm)
+	}
+}
+
+// PayloadHash dispatches on the hash algorithm id (empty = legacy SHA-256).
+func PayloadHash(algorithm string, canonical []byte) (string, error) {
+	switch strings.ToLower(strings.TrimSpace(algorithm)) {
+	case "", HashSHA256:
+		sum := sha256.Sum256(canonical)
+		return hex.EncodeToString(sum[:]), nil
+	default:
+		return "", fmt.Errorf("unsupported hash algorithm %q", algorithm)
+	}
+}
+
 // Verify checks a hex signature against a hex public key and payload.
 func Verify(pubHex, sigHex string, p Payload) error {
 	pub, err := hex.DecodeString(pubHex)

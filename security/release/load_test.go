@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -126,5 +127,35 @@ func TestVerifyAndLoadRejectsPathTraversal(t *testing.T) {
 	}
 	if name := entries[0].Name(); name == "" || filepath.Base(name) != name {
 		t.Fatalf("file name escaped the directory: %q", name)
+	}
+}
+
+// TestVerifyPackageCryptoAgility: the algorithm ids are self-describing, old
+// packages keep verifying, and an unknown algorithm is refused explicitly.
+func TestVerifyPackageCryptoAgility(t *testing.T) {
+	raw, _ := signedPackage(t, nil)
+	if _, err := VerifyPackage(raw); err != nil {
+		t.Fatalf("legacy package must verify: %v", err)
+	}
+	var pkg map[string]any
+	if err := json.Unmarshal(raw, &pkg); err != nil {
+		t.Fatal(err)
+	}
+	pkg["signature_algorithm"] = SigEd25519
+	pkg["hash_algorithm"] = HashSHA256
+	tagged, _ := json.Marshal(pkg)
+	if _, err := VerifyPackage(tagged); err != nil {
+		t.Fatalf("tagged package must verify: %v", err)
+	}
+	pkg["signature_algorithm"] = "ml-dsa-65"
+	bad, _ := json.Marshal(pkg)
+	if _, err := VerifyPackage(bad); err == nil || !strings.Contains(err.Error(), "unsupported signature algorithm") {
+		t.Fatalf("unsupported signature algorithm accepted: %v", err)
+	}
+	pkg["signature_algorithm"] = SigEd25519
+	pkg["hash_algorithm"] = "sha3-256"
+	badHash, _ := json.Marshal(pkg)
+	if _, err := VerifyPackage(badHash); err == nil || !strings.Contains(err.Error(), "unsupported hash algorithm") {
+		t.Fatalf("unsupported hash algorithm accepted: %v", err)
 	}
 }

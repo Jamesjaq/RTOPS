@@ -199,7 +199,8 @@ func replayHTTP(ctx context.Context, req proofRequest, exp proofExpected) proofO
 	data, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	sum := sha256.Sum256(data)
 	return proofObserved{
-		Status: resp.StatusCode, Bytes: len(data), Hash: hex.EncodeToString(sum[:]),
+		// Algorithm-tagged so a future hash can be added without ambiguity.
+		Status: resp.StatusCode, Bytes: len(data), Hash: "sha256:" + hex.EncodeToString(sum[:]),
 		Head:     clipString(string(data), 500),
 		Contains: exp.Contains == "" || strings.Contains(string(data), exp.Contains),
 	}

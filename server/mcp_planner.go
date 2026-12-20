@@ -71,11 +71,17 @@ func (s *Server) deriveWorldState(task *Task, extra []string) []string {
 	access, _ := task.Store.ListByKind(db.KindAccess, 1000)
 	for _, n := range access {
 		var payload struct {
-			Host      string `json:"host"`
-			Privilege string `json:"privilege"`
+			Host          string `json:"host"`
+			Privilege     string `json:"privilege"`
+			DelegatedFrom string `json:"delegated_from"`
 		}
 		_ = json.Unmarshal(n.Payload, &payload)
 		add("access")
+		if payload.DelegatedFrom != "" {
+			// Delegated authority: the principal (or node) it is held for.
+			add("delegated")
+			add("delegated:" + payload.DelegatedFrom)
+		}
 		if payload.Host != "" {
 			add("access:" + payload.Host)
 		}
