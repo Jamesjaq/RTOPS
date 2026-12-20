@@ -323,6 +323,8 @@ func (s *Server) mcpToolSet(taskID int64) (*agent.ToolSet, *Task) {
 	if as := s.m.Assets(); as != nil {
 		ts.SetAssetStore(as, as.Companies())
 	}
+	// Same async DNS/HTTP auto-completion the in-app workers get.
+	ts.SetEnrich(s.m.Enrich())
 	return ts, task
 }
 

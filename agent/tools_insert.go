@@ -364,6 +364,21 @@ func (t *ToolSet) insertAssets() actool.CoreTool {
 				results = append(results, entry)
 				t.writes.Assets++
 				t.anchorOwner(id)
+				// Async auto-completion: resolve names, probe HTTP sites. The
+				// engine is optional (nil in catalog/test shells) and dedups with
+				// a cooldown, so repeated inserts are cheap.
+				if t.enrich != nil {
+					switch typ {
+					case "root_domain", "subdomain":
+						if d := strings.TrimSpace(item.Domain); d != "" {
+							t.enrich.ResolveDomain(id, d)
+						}
+					case "service":
+						if u := strings.TrimSpace(item.URL); strings.HasPrefix(u, "http") {
+							t.enrich.ProbeSite(id, u)
+						}
+					}
+				}
 				if taskID > 0 {
 					var sourceNodeID *int64
 					if t.ownerNode > 0 {
