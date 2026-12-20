@@ -269,6 +269,8 @@ Upstream provides several methods: an install script (`./install.sh`), precompil
 
 > The `npm ci` in step 1) installs the devDependencies the build needs (e.g. `@tailwindcss/postcss`). If your shell has `NODE_ENV=production` set, `npm ci` skips devDependencies and the build fails with `Error: Cannot find module '@tailwindcss/postcss'`; in that case install with `npm ci --include=dev`.
 
+> On npm 12, install scripts are blocked by default: run `npm rebuild` (or approve `@swc/core`, `sharp` and `@parcel/watcher`) before building, or Next fails with `Failed to load native binding`. If SWC then complains about its binding cache directory, point `SWC_NATIVE_BINDING_CACHE` at a directory whose parent is sticky-protected, e.g. `SWC_NATIVE_BINDING_CACHE=/tmp/swc-cache`.
+
 > Launch with `start.sh` (`start.bat` on Windows) rather than running `./artex` directly. That script is a supervisor that restarts the program based on its exit code, and it also handles the UI's "one-click update."
 
 ---
