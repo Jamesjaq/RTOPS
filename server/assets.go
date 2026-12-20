@@ -333,6 +333,16 @@ const (
 	maxAssetPageSize     = 200
 )
 
+// taskInTenant reports whether taskID is 0 (no task filter) or belongs to the
+// request's tenant.
+func (s *Server) taskInTenant(r *http.Request, taskID int64) bool {
+	if taskID <= 0 {
+		return true
+	}
+	t, ok := s.m.Task(strconv.FormatInt(taskID, 10))
+	return ok && t.TenantID == authTenant(r)
+}
+
 func (s *Server) listAssets(w http.ResponseWriter, r *http.Request) {
 	as := s.assetStore()
 	if as == nil {
@@ -366,6 +376,10 @@ func (s *Server) listAssets(w http.ResponseWriter, r *http.Request) {
 		// task_id scopes the DSL search to a task's assets (the task detail
 		// "测试资产" search); 0 means the global asset view.
 		taskID, _ := strconv.ParseInt(q.Get("task_id"), 10, 64)
+		if !s.taskInTenant(r, taskID) {
+			writeErr(w, http.StatusNotFound, "task not found")
+			return
+		}
 		total, err = as.CountDSL(dsl, typ, taskID)
 		if err == nil && offset < total {
 			assets, err = as.QueryDSL(dsl, typ, taskID, limit, offset)
@@ -380,6 +394,10 @@ func (s *Server) listAssets(w http.ResponseWriter, r *http.Request) {
 				assets, err = as.QueryByCompany(companyID, typ, limit, offset)
 			}
 		case taskID > 0:
+			if !s.taskInTenant(r, taskID) {
+				writeErr(w, http.StatusNotFound, "task not found")
+				return
+			}
 			total, err = as.CountByTask(taskID, typ)
 			if err == nil && offset < total {
 				assets, err = as.QueryByTask(taskID, typ, limit, offset)

@@ -1140,7 +1140,7 @@ func (s *Server) Handler() http.Handler {
 	// /api/* goes through CORS + JWT; everything else is served by the embedded
 	// frontend (public — auth is enforced client-side and on the API). With the
 	// no-embed build the webui handler just 404s (run `next dev` separately).
-	api := cors(s.requireAuth(s.requirePermission(mux)))
+	api := cors(s.requireAuth(s.tenantTaskGuard(s.requirePermission(mux))))
 	root := http.NewServeMux()
 	root.Handle("/api/", api)
 	// MCP endpoint for an external agent (OpenCode) driving ARTEX with no LLM
@@ -1152,6 +1152,24 @@ func (s *Server) Handler() http.Handler {
 	root.HandleFunc("/activity", s.mirrorActivityHandler)
 	root.Handle("/", s.webuiHandler())
 	return root
+}
+
+// taskPathRe matches task-scoped HTTP routes, with or without the security
+// prefix, so the tenant guard covers handlers added later by default.
+var taskPathRe = regexp.MustCompile(`^/api/(?:v1/security/)?tasks/(\d+)(?:/|$)`)
+
+// tenantTaskGuard refuses cross-tenant task access on the HTTP API.
+func (s *Server) tenantTaskGuard(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if match := taskPathRe.FindStringSubmatch(r.URL.Path); match != nil {
+			id, _ := strconv.ParseInt(match[1], 10, 64)
+			if t, ok := s.m.Task(strconv.FormatInt(id, 10)); ok && t.TenantID != authTenant(r) {
+				writeErr(w, 404, "task not found")
+				return
+			}
+		}
+		h.ServeHTTP(w, r)
+	})
 }
 
 // --- handlers ---
@@ -1251,10 +1269,14 @@ func (s *Server) listTasks(w http.ResponseWriter, r *http.Request) {
 		active = t.ID
 	}
 	list := s.m.List()
+	tenant := authTenant(r)
 	metrics, _ := s.m.PG().TaskListMetricsAll()
 	archiveBlockers, _ := s.m.PG().TaskArchiveBlockers()
 	dtos := make([]TaskDTO, 0, len(list))
 	for _, t := range list {
+		if t.TenantID != tenant {
+			continue // another tenant's engagement
+		}
 		dto := taskDTO(t, s.resolvedTaskStatus(t))
 		applyTaskArchiveBlocker(&dto, archiveBlockers)
 		metric := metrics[t.ExpID]
@@ -1721,7 +1743,7 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t, err := s.m.CreateTaskWithOptions(req.Description, req.Goal, db.TaskCreateOptions{
-		Name: strings.TrimSpace(req.Name), CategoryID: req.CategoryID,
+		Name: strings.TrimSpace(req.Name), CategoryID: req.CategoryID, TenantID: authTenant(r),
 		SourceTaskIDs: sourceIDs, CompanyIDs: req.CompanyIDs, LLMProfileIDs: req.LLMProfileIDs,
 		TimeoutSeconds: req.TimeoutSeconds, PlanHeartbeatSeconds: req.PlanHeartbeatSeconds,
 		CoverageEnabled: req.CoverageEnabled,

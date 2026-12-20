@@ -163,6 +163,9 @@ func (s *Server) mcpListProofsTool() mcpserver.Tool {
 			}
 			_ = json.Unmarshal(raw, &a)
 			id := parseMCPID(a.TaskID)
+			if _, ok := s.taskFor(ctx, id); !ok {
+				return fmt.Sprintf("task %d not found", id), true, nil
+			}
 			proofs, err := s.m.pg.ListFindingProofs(id)
 			if err != nil {
 				return err.Error(), true, nil
@@ -321,6 +324,9 @@ func (s *Server) mcpVerifyFindingsTool() mcpserver.Tool {
 			taskID := parseMCPID(a.TaskID)
 			if taskID <= 0 {
 				return "task_id is required", true, nil
+			}
+			if _, ok := s.taskFor(ctx, taskID); !ok {
+				return fmt.Sprintf("task %d not found", taskID), true, nil
 			}
 			if a.Limit <= 0 || a.Limit > 200 {
 				a.Limit = 50

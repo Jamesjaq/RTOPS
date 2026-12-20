@@ -27,6 +27,15 @@ type authIdentity struct {
 	Tenant   string // active tenant; "default" for single-tenant installs
 }
 
+// authTenant returns the request's active tenant (from the authenticated
+// identity; the default boundary when there is none).
+func authTenant(r *http.Request) string {
+	if id, ok := r.Context().Value(identityKey{}).(authIdentity); ok && id.Tenant != "" {
+		return id.Tenant
+	}
+	return "default"
+}
+
 type identityKey struct{}
 
 func withAuthIdentity(ctx context.Context, id authIdentity) context.Context {
