@@ -105,7 +105,44 @@ PY
 info "config:  $OC_JSON"
 info "content: $DEST_ROOT"
 
-bold "3/3  Checking the ARTEX backend"
+# Optional C2: Sliver server/client binaries. Opt in with RTOPS_WITH_SLIVER=1
+# (they are large), then create an operator config from the server console.
+if [ "${RTOPS_WITH_SLIVER:-0}" = "1" ]; then
+  bold "3/4  Installing Sliver C2 binaries"
+  SLIVER_DIR="${SLIVER_DIR:-$HOME/.local/bin}"
+  SLIVER_VERSION="${SLIVER_VERSION:-v1.7.9}"
+  mkdir -p "$SLIVER_DIR"
+  case "$(uname -s)-$(uname -m)" in
+    Linux-x86_64) SLIVER_ASSET_SUFFIX=linux-amd64 ;;
+    Darwin-arm64) SLIVER_ASSET_SUFFIX=macos-arm64 ;;
+    Darwin-x86_64) SLIVER_ASSET_SUFFIX=macos-amd64 ;;
+    *) SLIVER_ASSET_SUFFIX="" ;;
+  esac
+  if [ -z "$SLIVER_ASSET_SUFFIX" ]; then
+    warn "no Sliver asset mapping for $(uname -s)-$(uname -m); download it manually from github.com/BishopFox/sliver/releases"
+  else
+    for b in sliver-server sliver-client; do
+      if [ -x "$SLIVER_DIR/$b" ]; then
+        info "$b already installed"
+        continue
+      fi
+      info "downloading $b ($SLIVER_VERSION/$SLIVER_ASSET_SUFFIX)..."
+      if curl -fL --retry 10 --retry-delay 5 -o "$SLIVER_DIR/$b" \
+        "https://github.com/BishopFox/sliver/releases/download/$SLIVER_VERSION/${b}_${SLIVER_ASSET_SUFFIX}"; then
+        chmod +x "$SLIVER_DIR/$b"
+      else
+        warn "failed to download $b - the structured C2 tools stay hidden until it is installed"
+      fi
+    done
+    if [ -x "$SLIVER_DIR/sliver-server" ]; then
+      info "create an operator config once:"
+      info "  $SLIVER_DIR/sliver-server operator --name opencode --lhost 127.0.0.1 --save ~/.sliver-client/configs/opencode.cfg"
+    fi
+  fi
+  bold "4/4  Checking the ARTEX backend"
+else
+  bold "3/3  Checking the ARTEX backend"
+fi
 if curl -fsS --max-time 3 "$ARTEX_URL/api/health" >/dev/null 2>&1; then
   info "ARTEX is up at $ARTEX_URL"
 else
