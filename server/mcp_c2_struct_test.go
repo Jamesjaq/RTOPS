@@ -28,7 +28,7 @@ func TestLoadSliverConfig(t *testing.T) {
 	dir := t.TempDir()
 	path := writeSliverConfig(t, dir, map[string]any{
 		"operator": "opencode", "lhost": "127.0.0.1", "lport": 31337,
-		"ca_certificate": "ca", "certificate": "cert", "private_key": "key",
+		"token": "tok", "ca_certificate": "ca", "certificate": "cert", "private_key": "key",
 	})
 	t.Setenv("ARTEX_SLIVER_CONFIG", path)
 	cfg, err := loadSliverConfig()
@@ -63,7 +63,7 @@ func TestStructuredC2ToolsRequireConfig(t *testing.T) {
 	}
 	path := writeSliverConfig(t, t.TempDir(), map[string]any{
 		"lhost": "127.0.0.1", "lport": 31337,
-		"ca_certificate": "ca", "certificate": "cert", "private_key": "key",
+		"token": "tok", "ca_certificate": "ca", "certificate": "cert", "private_key": "key",
 	})
 	t.Setenv("ARTEX_SLIVER_CONFIG", path)
 	tools := s.mcpStructuredC2Tools()

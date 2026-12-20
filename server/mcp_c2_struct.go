@@ -39,10 +39,21 @@ type sliverConfig struct {
 	Operator      string `json:"operator"`
 	LHost         string `json:"lhost"`
 	LPort         int    `json:"lport"`
+	Token         string `json:"token"`
 	CACertificate string `json:"ca_certificate"`
 	Certificate   string `json:"certificate"`
 	PrivateKey    string `json:"private_key"`
 }
+
+// sliverTokenAuth sends the operator token as per-RPC metadata, exactly like
+// Sliver's own client transport.
+type sliverTokenAuth struct{ token string }
+
+func (a sliverTokenAuth) GetRequestMetadata(context.Context, ...string) (map[string]string, error) {
+	return map[string]string{"Authorization": "Bearer " + a.token}, nil
+}
+
+func (sliverTokenAuth) RequireTransportSecurity() bool { return true }
 
 // sliverConfigPath resolves ARTEX_SLIVER_CONFIG, else a single
 // ~/.sliver-client/configs/*.cfg.
@@ -78,8 +89,8 @@ func loadSliverConfig() (*sliverConfig, error) {
 	if err := json.Unmarshal(raw, cfg); err != nil {
 		return nil, fmt.Errorf("parse Sliver config %s: %w", path, err)
 	}
-	if cfg.LHost == "" || cfg.LPort == 0 || cfg.Certificate == "" || cfg.PrivateKey == "" || cfg.CACertificate == "" {
-		return nil, fmt.Errorf("Sliver config %s is incomplete (lhost/lport/certificate/private_key/ca_certificate)", path)
+	if cfg.LHost == "" || cfg.LPort == 0 || cfg.Certificate == "" || cfg.PrivateKey == "" || cfg.CACertificate == "" || cfg.Token == "" {
+		return nil, fmt.Errorf("Sliver config %s is incomplete (lhost/lport/token/certificate/private_key/ca_certificate)", path)
 	}
 	return cfg, nil
 }
@@ -127,7 +138,9 @@ func dialSliver() (rpcpb.SliverRPCClient, *grpc.ClientConn, error) {
 			return verifySliverCert(pool, rawCerts)
 		},
 	}
-	conn, err := grpc.NewClient(fmt.Sprintf("%s:%d", cfg.LHost, cfg.LPort), grpc.WithTransportCredentials(credentials.NewTLS(tlsCfg)))
+	conn, err := grpc.NewClient(fmt.Sprintf("%s:%d", cfg.LHost, cfg.LPort),
+		grpc.WithTransportCredentials(credentials.NewTLS(tlsCfg)),
+		grpc.WithPerRPCCredentials(sliverTokenAuth{token: cfg.Token}))
 	if err != nil {
 		return nil, nil, err
 	}
