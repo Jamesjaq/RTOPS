@@ -42,10 +42,17 @@ function taskID(directory: string): string {
   }
 }
 
+// The plugin can be loaded from several config layers (global + project). The
+// hooks live in one server process, so register them once via a process-global
+// marker instead of guarding every shell command twice.
+const LOADED = Symbol.for("rtops.artex-guard.loaded")
+
 export default Plugin.define({
   id: "artex-guard",
   async setup(ctx) {
     if (process.env.ARTEX_GUARD_DISABLED === "1") return
+    if ((globalThis as Record<symbol, unknown>)[LOADED]) return
+    ;(globalThis as Record<symbol, unknown>)[LOADED] = true
     await ctx.permission.hook("evaluate", async (event) => {
       const entry = mapped[event.action]
       if (!entry) return
