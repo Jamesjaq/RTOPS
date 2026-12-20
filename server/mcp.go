@@ -178,7 +178,7 @@ func (s *Server) mcpTools(context.Context) []mcpserver.Tool {
 		}
 	}
 	out = append(out, s.mcpSetAgentTrafficBindingTool(), s.mcpSetFindingStatusTool(),
-		s.mcpEngagementDigestTool(), s.mcpRetrospectiveTool())
+		s.mcpEngagementDigestTool(), s.mcpRetrospectiveTool(), s.mcpProposeImprovementsTool())
 	// Persistent interactive sessions (tmux-backed; nil when tmux is absent).
 	out = append(out, s.mcpSessionTools()...)
 	// Sliver C2 consoles (nil until a Sliver binary is installed).

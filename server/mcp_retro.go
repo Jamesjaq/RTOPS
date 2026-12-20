@@ -15,7 +15,69 @@ import (
 
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/mcpserver"
+	actool "github.com/Autumn-27/norma/tool"
 )
+
+// mcpProposeImprovementsTool is the flywheel's proposal step: it runs the
+// retrospective and persists every lever as a hint node on the task, so the
+// improvement is durable and reviewable instead of a transient log line.
+func (s *Server) mcpProposeImprovementsTool() mcpserver.Tool {
+	return mcpserver.Tool{
+		Name:        "task_propose_improvements",
+		Description: "Run task_retrospective and persist each lever as a hint on the task (an actionable proposal). Returns the created hint ids.",
+		InputSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"task_id": map[string]any{"type": "integer", "description": "ARTEX task id."},
+			},
+			"required": []any{"task_id"},
+		},
+		Call: func(ctx context.Context, raw json.RawMessage) (string, bool, error) {
+			var a struct {
+				TaskID json.RawMessage `json:"task_id"`
+			}
+			_ = json.Unmarshal(raw, &a)
+			id := parseMCPID(a.TaskID)
+			if _, ok := s.m.Task(strconv.FormatInt(id, 10)); !ok {
+				return fmt.Sprintf("task %d not found", id), true, nil
+			}
+			text, isErr, err := s.mcpRetrospectiveTool().Call(ctx, raw)
+			if err != nil || isErr {
+				return text, true, err
+			}
+			var retro struct {
+				Levers []string `json:"levers"`
+			}
+			if err := json.Unmarshal([]byte(text), &retro); err != nil {
+				return "retrospective output: " + err.Error(), true, nil
+			}
+			if len(retro.Levers) == 0 {
+				return `{"proposals":[],"note":"no levers - nothing to propose"}`, false, nil
+			}
+			ts, task := s.mcpToolSet(id)
+			var hint actool.CoreTool
+			for _, cand := range ts.MCPDomainTools() {
+				if cand.Name() == "add_hint" {
+					hint = cand
+					break
+				}
+			}
+			if hint == nil {
+				return "add_hint is unavailable", true, nil
+			}
+			hints := make([]map[string]any, 0, len(retro.Levers))
+			for _, lever := range retro.Levers {
+				hints = append(hints, map[string]any{"text": "Flywheel proposal: " + lever})
+			}
+			payload, _ := json.Marshal(map[string]any{"hints": hints})
+			resText, resErr, callErr := s.mcpCall(ctx, task, hint, payload)
+			if callErr != nil || resErr {
+				return resText, true, callErr
+			}
+			return resText, false, nil
+		},
+	}
+}
 
 func (s *Server) mcpRetrospectiveTool() mcpserver.Tool {
 	return mcpserver.Tool{
@@ -55,6 +117,13 @@ func (s *Server) mcpRetrospectiveTool() mcpserver.Tool {
 			}
 			findings, _ := t.Store.ListByKind(db.KindFinding, 500)
 			facts, _ := t.Store.ListByKind(db.KindFact, 500)
+			// The task root is itself a fact (state=origin); it is not progress.
+			progressFacts := 0
+			for _, f := range facts {
+				if f.State != db.StateOrigin {
+					progressFacts++
+				}
+			}
 			out["outcomes"] = map[string]any{
 				"goals_met": metGoals, "goals_open": openGoals,
 				"findings": len(findings), "facts": len(facts),
@@ -110,7 +179,7 @@ func (s *Server) mcpRetrospectiveTool() mcpserver.Tool {
 			}
 
 			// Deterministic levers.
-			if openGoals > 0 && len(facts) == 0 {
+			if openGoals > 0 && progressFacts == 0 {
 				levers = append(levers, "open goals but no facts recorded - no progress is documented")
 			}
 			if len(findings) > 0 && metGoals == 0 {
