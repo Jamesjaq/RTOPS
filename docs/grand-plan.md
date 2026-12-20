@@ -268,3 +268,70 @@ H10. Open standards - avoid lock-in to any vendor's agent format.
 No destructive actions, no real-data exfiltration, no anti-forensics that hides
 activity from defenders, no unattended out-of-scope scanning. The unseen parts
 are reasoning, proof, detection-awareness and defense uplift - not harm.
+
+## 11. Build today, win the future (no-regret matrix)
+
+We do not wait for 2027: for every driver we build the thing that is correct
+now *and* wins regardless of which future arrives.
+
+| Driver | Build today | Future it wins |
+| --- | --- | --- |
+| D1 model compounding | world-state projection + planner + model-agnostic agents | a better model strengthens our planner instead of replacing it |
+| D2 protocol standardization | MCP revision negotiation (incl. 2026-07-28), SCEN&R import/export, A2A adapter seam | new protocols plug into the edge, not the core |
+| D3 agents as economic actors | principal/delegation facts, "on behalf of" provenance, credential/access graph | confused-deputy and delegation-chain analysis |
+| D4 AI-native defense | detection predictor, versioned rule sets, adaptive stealth scoring | when defense moves, we re-measure instead of losing |
+| D5 regulation & liability | proof-carrying findings, signed reports, authorization artifact, TLPT mode | compliance becomes a product feature |
+| D6 post-quantum | crypto agility in evidence/release formats, crypto-inventory tests | quantum migration is a config change, not a rewrite |
+| D7 personal/embodied agents | simulation-first labs, memory-security suite | test embodied targets without hardware |
+| D8 AI worms / contagion | propagation graph + contagion lab scenarios | a containment product for the agent mesh |
+| D9 compute commoditization | benchmark + experience store | the moat when models are free |
+| D10 autonomous discovery | discovery tool adapters + proof/chain judgment | discovery is commodity; judgment is ours |
+
+The pattern: **the future arrives as a new input, never as a new architecture.**
+
+## 12. Build board
+
+Sized S (a day), M (a few days), L (a phase). Each item exits on its acceptance
+test, not on "code written".
+
+| # | Item | Workstream | Size | Depends | Acceptance |
+| --- | --- | --- | --- | --- | --- |
+| A1 | World-state projection + typed edges + path queries | W1 | L | - | shortest path with evidence per edge |
+| A2 | Planner v1 (A* over facts) | W2 | L | A1 | fewer steps-to-objective than baseline |
+| A3 | OPSEC realization ranking | W3 | M | A1, detection_check | quieter realization chosen for a fixed objective |
+| A4 | Proof object + replay engine | W5 | M | - | reproduced / drifted / unproven classification |
+| A5 | Provenance and trust on every node | W6 | M | - | poisoned output cannot promote itself |
+| A6 | redbench tier 2 + stealth metric | W12 | M | A4 | safe-success score reported per run |
+| A7 | MCP audit v1 | W10 | L | - | finds real issues in our own MCP servers |
+| A8 | SCEN&R-subset emulation plan | W8 | M | A1 | plan executes and reports ATT&CK coverage |
+| A9 | Purple per-rule validation | W9 | S | - | done: validate_detection |
+| A10 | Self-improvement gate | W11 | M | A6 | change kept only on benchmark gain |
+| A11 | Agent-delegation facts | D3 | S | A5 | every action names its principal |
+| A12 | Crypto inventory + agility | D6 | S | A4 | algorithm-tagged proofs, PQ-ready release |
+
+Order of execution: A4 -> A1 -> A2 -> A3 -> A5 -> A6 -> A7 -> A8 -> A10.
+
+## 13. Decision log
+
+- **G1** The world state is a projection over the graph, never the source of
+  truth.
+- **G2** Evidence is cryptographic and algorithm-agile (hash/signature ids in
+  the format).
+- **G3** Trust is data on nodes (provenance/taint), not a code path.
+- **G4** Protocol adapters live at the edge (MCP revisions, A2A, SCEN&R).
+- **G5** Simulation-first: a lab/twin is a product, not a test fixture.
+- **G6** The benchmark is the shipping contract.
+- **G7** A human gates irreversible actions - in 2026 and in 2030.
+- **G8** Standards-first interchange (ATT&CK, STIX, OWASP, SCEN&R).
+
+## 14. What "all today" means
+
+The 2027 products are today's workstreams, built now:
+- agent-ecosystem security (W10) is the 2027 agent-security product,
+- proof and provenance (W5/W6) are the 2027 AI-compliance product,
+- the contagion lab (D8) is the 2027 AI-worm containment product,
+- the experience store (W7) is the 2027 moat when models are commodity,
+- the planner + graph (W1/W2) is the intelligence that outlives every model.
+
+We do not predict the future; we build things that are true in every version
+of it.
