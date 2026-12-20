@@ -884,6 +884,9 @@ func compactNode(n *db.Node) map[string]any {
 	var p map[string]any
 	_ = json.Unmarshal(n.Payload, &p)
 	m := map[string]any{"id": n.ID, "state": n.State, "summary": p["summary"]}
+	if n.Trust != "" && n.Trust != db.TrustObserved {
+		m["trust"] = n.Trust // untrusted/verified is decision-relevant, observed is the default
+	}
 	if n.Inherited {
 		inheritedMap(m, n.SourceTaskID)
 	}
@@ -1354,6 +1357,7 @@ func (t *ToolSet) recordOneFact(it factItem, defaultIntent int64) (int64, error)
 	if err != nil {
 		return 0, err
 	}
+	t.markUntrusted(id, it.Summary, it.Detail, it.Evidence)
 	if intent > 0 {
 		_ = t.ts.Link(intent, db.RelYields, id) // chain: intent -> fact
 	}
@@ -1446,7 +1450,11 @@ func (t *ToolSet) addOneHint(it hintItem) (int64, error) {
 	}
 	// 唤醒 planner 不在此处逐条做——由 addHint 在整批写完后统一触发一次（带上提示文本），
 	// 避免一次 add_hint 多条提示逐条刷屏 planner 的触发行。
-	return t.ts.AddNode(db.KindHint, payload, 0, "active", "human", anchors)
+	id, err := t.ts.AddNode(db.KindHint, payload, 0, "active", "human", anchors)
+	if err == nil {
+		t.markUntrusted(id, it.Text)
+	}
+	return id, err
 }
 
 type goalItem struct {

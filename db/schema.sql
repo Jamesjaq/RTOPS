@@ -178,6 +178,7 @@ CREATE TABLE IF NOT EXISTS exploration_nodes (
     owner          TEXT,
     blocked_reason TEXT,
     delete_reason  TEXT,
+    trust          TEXT NOT NULL DEFAULT 'observed',
     created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
     completed_at   TIMESTAMPTZ,
@@ -197,6 +198,8 @@ CREATE TABLE IF NOT EXISTS exploration_nodes (
 ALTER TABLE exploration_nodes ADD COLUMN IF NOT EXISTS blocked_reason TEXT;
 -- 意图假删除(soft delete):state='deleted' 时,delete_reason 记用户填写的删除原因。
 ALTER TABLE exploration_nodes ADD COLUMN IF NOT EXISTS delete_reason TEXT;
+-- Provenance trust for memory-poisoning resistance (observed|verified|untrusted).
+ALTER TABLE exploration_nodes ADD COLUMN IF NOT EXISTS trust TEXT NOT NULL DEFAULT 'observed';
 -- cold-digest (§2.3/§5.3): content_version bumps on any change that could alter a
 -- digest body (summary/state/confidence); cold_since_round stamps the planner round
 -- a node most recently went from "has a live downstream branch" to none (NULL = hot).

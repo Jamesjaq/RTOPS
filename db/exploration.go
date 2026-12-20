@@ -81,6 +81,7 @@ type Node struct {
 	CreatedAt     time.Time       `json:"created_at"`
 	SourceTaskID  int64           `json:"source_task_id,omitempty"`
 	Inherited     bool            `json:"inherited,omitempty"`
+	Trust         string          `json:"trust,omitempty"` // observed|verified|untrusted
 }
 
 // Activity is one worker execution step (= old task_activity).
@@ -265,6 +266,19 @@ ON CONFLICT (exploration_id, src_id, rel, dst_id) DO NOTHING`, s.expID, from, re
 
 // SetNodeState updates any node's state (never deletes). content_version bumps
 // so a folded member's state flip invalidates its digest's cached body (§5.3).
+// Trust levels for graph nodes (memory provenance).
+const (
+	TrustObserved  = "observed"  // written by a tool/agent from its own actions
+	TrustVerified  = "verified"  // corroborated by replay/evidence
+	TrustUntrusted = "untrusted" // content that tried to instruct the agent
+)
+
+// SetNodeTrust records the provenance trust of one node.
+func (s *ExplorationStore) SetNodeTrust(id int64, trust string) error {
+	_, err := s.db.Exec(`UPDATE exploration_nodes SET trust=$1 WHERE id=$2 AND exploration_id=$3`, trust, id, s.expID)
+	return err
+}
+
 func (s *ExplorationStore) SetNodeState(id int64, state string) error {
 	_, err := s.db.Exec(`UPDATE exploration_nodes SET state=$1, blocked_reason=NULL, content_version=content_version+1 WHERE id=$2 AND exploration_id=$3`, state, id, s.expID)
 	return err
@@ -698,12 +712,12 @@ func (u *TokenUsage) add(other TokenUsage) {
 	u.CacheWriteTokens += other.CacheWriteTokens
 }
 
-const nodeCols = `id, kind, payload, priority, state, COALESCE(origin,''), COALESCE(owner,''), COALESCE(blocked_reason,''), COALESCE(delete_reason,''), created_at`
+const nodeCols = `id, kind, payload, priority, state, COALESCE(origin,''), COALESCE(owner,''), COALESCE(blocked_reason,''), COALESCE(delete_reason,''), created_at, COALESCE(trust,'observed')`
 
 func scanNode(sc interface{ Scan(...any) error }) (*Node, error) {
 	var n Node
 	var payload []byte
-	if err := sc.Scan(&n.ID, &n.Kind, &payload, &n.Priority, &n.State, &n.Origin, &n.Owner, &n.BlockedReason, &n.DeleteReason, &n.CreatedAt); err != nil {
+	if err := sc.Scan(&n.ID, &n.Kind, &payload, &n.Priority, &n.State, &n.Origin, &n.Owner, &n.BlockedReason, &n.DeleteReason, &n.CreatedAt, &n.Trust); err != nil {
 		return nil, err
 	}
 	n.Payload = json.RawMessage(payload)

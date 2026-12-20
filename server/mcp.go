@@ -146,6 +146,7 @@ func (s *Server) mcpTools(context.Context) []mcpserver.Tool {
 		s.mcpGetTaskTool(),
 		s.mcpSetTrafficCaptureTool(),
 		s.mcpTaskActivityTool(),
+		s.mcpSetNodeTrustTool(),
 	}
 	// Probe with a task-less ToolSet: construction never dereferences the
 	// stores, so this yields every description/schema without a task.
@@ -281,6 +282,52 @@ func (s *Server) mcpSetFindingStatusTool() mcpserver.Tool {
 				return fmt.Sprintf("finding %d not found", id), true, nil
 			}
 			b, _ := json.Marshal(map[string]any{"finding_id": id, "from": from, "status": status, "notified": notified})
+			return string(b), false, nil
+		},
+	}
+}
+
+// mcpSetNodeTrustTool lets the operator mark a node's provenance trust: verified
+// after corroboration, or untrusted when content tried to steer the agent.
+func (s *Server) mcpSetNodeTrustTool() mcpserver.Tool {
+	return mcpserver.Tool{
+		Name:        "set_node_trust",
+		Description: "Set a graph node's provenance trust: observed (default), verified (corroborated) or untrusted (content tried to instruct the agent).",
+		InputSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"task_id": map[string]any{"type": "integer", "description": "ARTEX task id."},
+				"node_id": map[string]any{"type": "integer", "description": "Exploration node id."},
+				"trust":   map[string]any{"type": "string", "enum": []string{"observed", "verified", "untrusted"}},
+				"reason":  map[string]any{"type": "string", "description": "Why the trust changes (recorded as a fact detail)."},
+			},
+			"required": []any{"task_id", "node_id", "trust"},
+		},
+		Call: func(_ context.Context, raw json.RawMessage) (string, bool, error) {
+			var a struct {
+				TaskID json.RawMessage `json:"task_id"`
+				NodeID int64           `json:"node_id"`
+				Trust  string          `json:"trust"`
+				Reason string          `json:"reason"`
+			}
+			_ = json.Unmarshal(raw, &a)
+			id := parseMCPID(a.TaskID)
+			t, ok := s.m.Task(strconv.FormatInt(id, 10))
+			if !ok {
+				return fmt.Sprintf("task %d not found", id), true, nil
+			}
+			switch a.Trust {
+			case db.TrustObserved, db.TrustVerified, db.TrustUntrusted:
+			default:
+				return "trust must be observed, verified or untrusted", true, nil
+			}
+			if a.NodeID <= 0 {
+				return "node_id is required", true, nil
+			}
+			if err := t.Store.SetNodeTrust(a.NodeID, a.Trust); err != nil {
+				return err.Error(), true, nil
+			}
+			b, _ := json.Marshal(map[string]any{"node_id": a.NodeID, "trust": a.Trust, "reason": a.Reason})
 			return string(b), false, nil
 		},
 	}
