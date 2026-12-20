@@ -32,6 +32,9 @@ var fileExtensions = map[string]bool{
 	"sql": true, "db": true, "sqlite": true, "zip": true, "tar": true, "gz": true, "tgz": true,
 	"xml": true, "html": true, "htm": true, "css": true, "csv": true, "pdf": true, "png": true,
 	"jpg": true, "jpeg": true, "gif": true, "svg": true, "woff": true, "woff2": true,
+	"bak": true, "tmp": true, "old": true, "orig": true, "swp": true, "out": true, "err": true,
+	"pid": true, "lock": true, "state": true, "mod": true, "sum": true, "patch": true, "diff": true,
+	"asc": true, "sig": true, "map": true,
 }
 
 // extractTargets returns the hosts a command or URL text would contact:
@@ -70,6 +73,12 @@ func extractTargets(text string) []string {
 
 func normalizeHost(host string) string {
 	host = strings.ToLower(strings.TrimSpace(host))
+	// A shell expression ("$h", "${TARGET}", "`host`") is not a literal target:
+	// the command has not been expanded yet, and treating it as a host blocks
+	// every loop over hosts.
+	if strings.ContainsAny(host, "$`{}") {
+		return ""
+	}
 	host = strings.Trim(host, "[]")
 	if strings.Contains(host, ":") && net.ParseIP(host) == nil {
 		if h, _, err := net.SplitHostPort(host); err == nil {

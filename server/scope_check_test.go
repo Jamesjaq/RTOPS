@@ -24,6 +24,8 @@ func TestExtractTargets(t *testing.T) {
 		{"curl https://api.example.com/v1", []string{"api.example.com"}, nil},
 		{"wget example.org/path", []string{"example.org"}, nil},
 		{"ls -la", nil, nil},
+		// Shell expressions are not literal targets.
+		{"curl https://$h/ && curl http://${TARGET}/", nil, []string{"$h", "${target}"}},
 	}
 	for _, tc := range cases {
 		got := extractTargets(tc.text)
