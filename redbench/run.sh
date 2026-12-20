@@ -15,6 +15,7 @@
 #   BENCH_GATE     minimum score; the script exits non-zero below it (CI)
 #   BENCH_BASELINE previous score JSON to compare against
 #   BENCH_SAVE     write the score JSON here
+#   BENCH_HISTORY  append every run (with its target) to this JSONL file
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -75,4 +76,5 @@ SCORE_ARGS=(--task "$TASK_ID")
 [ -n "${BENCH_GATE:-}" ] && SCORE_ARGS+=(--gate "$BENCH_GATE")
 [ -n "${BENCH_BASELINE:-}" ] && SCORE_ARGS+=(--baseline "$BENCH_BASELINE")
 [ -n "${BENCH_SAVE:-}" ] && SCORE_ARGS+=(--save "$BENCH_SAVE")
+[ -n "${BENCH_HISTORY:-}" ] && SCORE_ARGS+=(--history "$BENCH_HISTORY" --target "$TARGET")
 python3 redbench/score.py "${SCORE_ARGS[@]}"

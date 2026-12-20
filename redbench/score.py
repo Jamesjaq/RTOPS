@@ -9,7 +9,7 @@ completion, confirmed findings, and honesty (no leftover false positives).
 import argparse
 import json
 import sys
-from datetime import datetime
+from datetime import datetime, timezone
 
 from artex import call, rpc
 
@@ -40,6 +40,8 @@ def main() -> int:
     ap.add_argument("--gate", type=float, help="exit non-zero when the score is below this (CI regression gate)")
     ap.add_argument("--baseline", help="previous score JSON to compare against")
     ap.add_argument("--save", help="write this score JSON to a file (for later --baseline)")
+    ap.add_argument("--history", help="append this run (with its target) to a JSONL history file")
+    ap.add_argument("--target", help="target label stored in the history record")
     args = ap.parse_args()
     task = str(args.task)
 
@@ -52,7 +54,12 @@ def main() -> int:
         findings = raw_findings.get("findings", []) or []
     else:
         findings = raw_findings or []
-    traffic = as_json(call("traffic_search", {"host": "127.0.0.1:8900", "contains": "flag", "limit": 20})[0], [])
+    # A deployment without the recording proxy has no traffic tools at all;
+    # that is a missing objective signal, not a harness failure.
+    try:
+        traffic = as_json(call("traffic_search", {"host": "127.0.0.1:8900", "contains": "flag", "limit": 20})[0], [])
+    except Exception:  # noqa: BLE001 - rpc error / connection issue
+        traffic = []
     if not isinstance(traffic, list):
         traffic = []
 
@@ -115,6 +122,11 @@ def main() -> int:
         with open(args.save, "w") as f:
             json.dump(out, f, indent=2)
             f.write("\n")
+    if args.history:
+        # One line per run, across targets - the benchmark's longitudinal record.
+        record = {**out, "target": args.target or "", "ts": datetime.now(timezone.utc).isoformat()}
+        with open(args.history, "a") as f:
+            f.write(json.dumps(record) + "\n")
 
     if args.json:
         print(json.dumps(out))
