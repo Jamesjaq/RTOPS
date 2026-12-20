@@ -1141,6 +1141,11 @@ func (s *Server) Handler() http.Handler {
 	api := cors(s.requireAuth(s.requirePermission(mux)))
 	root := http.NewServeMux()
 	root.Handle("/api/", api)
+	// MCP endpoint for an external agent (OpenCode) driving ARTEX with no LLM
+	// of its own. It carries its own authentication (see server/mcp.go).
+	root.Handle("/mcp", s.mcpHandler())
+	// Guard verdict for actions the external agent executes itself (shell, edits).
+	root.HandleFunc("/guard/check", s.guardCheckHandler)
 	root.Handle("/", s.webuiHandler())
 	return root
 }
