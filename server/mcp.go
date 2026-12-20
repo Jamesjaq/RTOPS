@@ -230,6 +230,8 @@ func (s *Server) mcpTools(context.Context) []mcpserver.Tool {
 	out = append(out, s.mcpNodeTools()...)
 	// Tenant registry (the isolation boundary).
 	out = append(out, s.mcpTenantTools()...)
+	// Fleet coordination leases.
+	out = append(out, s.mcpLeaseTools()...)
 	// MCP ecosystem security: audit any MCP server's catalog.
 	out = append(out, s.mcpAuditTool())
 	return out
