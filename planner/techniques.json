@@ -1,0 +1,201 @@
+[
+  {
+    "id": "recon_surface",
+    "name": "Enumerate the exposed surface",
+    "requires": [],
+    "grants": [
+      "surface"
+    ],
+    "cost": 1,
+    "noise": 4,
+    "technique": "T1595",
+    "source": "recon"
+  },
+  {
+    "id": "obtain_foothold",
+    "name": "Obtain an initial foothold",
+    "requires": [
+      "surface"
+    ],
+    "grants": [
+      "access"
+    ],
+    "cost": 2,
+    "noise": 5,
+    "technique": "TA0001",
+    "source": "exploit"
+  },
+  {
+    "id": "escalate_local",
+    "name": "Escalate locally to admin/root",
+    "requires": [
+      "access"
+    ],
+    "grants": [
+      "admin"
+    ],
+    "cost": 2,
+    "noise": 3,
+    "technique": "TA0004",
+    "source": "privesc"
+  },
+  {
+    "id": "dump_credentials",
+    "name": "Dump credentials from an owned host",
+    "requires": [
+      "admin"
+    ],
+    "grants": [
+      "credential"
+    ],
+    "cost": 1,
+    "noise": 4,
+    "technique": "T1003",
+    "source": "credential-attacks"
+  },
+  {
+    "id": "reuse_credential",
+    "name": "Reuse a credential elsewhere",
+    "requires": [
+      "credential",
+      "surface"
+    ],
+    "grants": [
+      "access"
+    ],
+    "cost": 1,
+    "noise": 2,
+    "technique": "T1078",
+    "source": "credential-attacks"
+  },
+  {
+    "id": "kerberoast",
+    "name": "Kerberoast service accounts",
+    "requires": [
+      "access",
+      "domain"
+    ],
+    "grants": [
+      "kerberos_ticket"
+    ],
+    "cost": 1,
+    "noise": 2,
+    "technique": "T1558.003",
+    "source": "ad-attack"
+  },
+  {
+    "id": "asrep_roast",
+    "name": "AS-REP roast accounts without preauth",
+    "requires": [
+      "domain"
+    ],
+    "grants": [
+      "kerberos_ticket"
+    ],
+    "cost": 1,
+    "noise": 1,
+    "technique": "T1558.004",
+    "source": "ad-attack"
+  },
+  {
+    "id": "crack_ticket",
+    "name": "Crack the ticket offline",
+    "requires": [
+      "kerberos_ticket"
+    ],
+    "grants": [
+      "credential"
+    ],
+    "cost": 2,
+    "noise": 0,
+    "technique": "T1110",
+    "source": "credential-attacks"
+  },
+  {
+    "id": "adcs_abuse",
+    "name": "Abuse an ADCS misconfiguration",
+    "requires": [
+      "access",
+      "vuln:adcs"
+    ],
+    "grants": [
+      "domain_admin"
+    ],
+    "cost": 2,
+    "noise": 1,
+    "technique": "T1649",
+    "source": "ad-attack"
+  },
+  {
+    "id": "dcsync",
+    "name": "DCSync with domain privileges",
+    "requires": [
+      "domain_admin_access"
+    ],
+    "grants": [
+      "domain_admin"
+    ],
+    "cost": 1,
+    "noise": 3,
+    "technique": "T1003.006",
+    "source": "ad-attack"
+  },
+  {
+    "id": "cloud_metadata",
+    "name": "Steal cloud identity from metadata",
+    "requires": [
+      "access"
+    ],
+    "grants": [
+      "cloud_access"
+    ],
+    "cost": 1,
+    "noise": 1,
+    "technique": "T1552.005",
+    "source": "cloud-attack"
+  },
+  {
+    "id": "cloud_iam_escalate",
+    "name": "Escalate the cloud role",
+    "requires": [
+      "cloud_access",
+      "vuln:iam_misconfig"
+    ],
+    "grants": [
+      "cloud_admin"
+    ],
+    "cost": 2,
+    "noise": 2,
+    "technique": "T1078.004",
+    "source": "cloud-attack"
+  },
+  {
+    "id": "pivot",
+    "name": "Pivot into the internal network",
+    "requires": [
+      "access"
+    ],
+    "grants": [
+      "internal_network"
+    ],
+    "cost": 1,
+    "noise": 2,
+    "technique": "T1090",
+    "source": "pivot"
+  },
+  {
+    "id": "internal_exploit",
+    "name": "Exploit an internal host",
+    "requires": [
+      "internal_network",
+      "credential"
+    ],
+    "grants": [
+      "admin"
+    ],
+    "cost": 2,
+    "noise": 4,
+    "technique": "TA0008",
+    "source": "exploit"
+  }
+]
