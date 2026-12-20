@@ -101,6 +101,10 @@ Persistent sessions (tmux-backed, when tmux is installed): `session_open`,
 shell between calls, which a one-shot shell cannot - use them for reverse
 shells, ssh hops and exploit consoles. Sessions are namespaced `artex-*`.
 
+Sliver C2 (when a Sliver binary is installed): `c2_status`, `c2_open`,
+`c2_send`, `c2_read`, `c2_kill` drive the server/client consoles in persistent
+sessions; the `sliver-c2` skill is the operational playbook.
+
 `create_task` seeds the target asset from the description/goal but deliberately
 does **not** start ARTEX's engine; the task is persisted as paused so a restart
 cannot start ARTEX's planner/workers on a task that belongs to OpenCode.
@@ -111,8 +115,8 @@ cannot start ARTEX's planner/workers on a task that belongs to OpenCode.
   `reporter`. Dispatch them from the main operator for parallel fronts.
 - Skills in `skills/` are shared with ARTEX: `redteam-playbook`,
   `web-methodology`, `ad-attack`, `cloud-attack`, `privesc`, `pivot`,
-  `credential-attacks`, plus the existing `api-recon`, `playwright-cli` and
-  `scopesentry`.
+  `credential-attacks`, `sliver-c2`, plus the existing `api-recon`,
+  `playwright-cli` and `scopesentry`.
 - `opencode.json` registers the Playwright MCP (`browser`) for browser-driven
   testing in this project. It is project-local; the global installer does not
   add it.
