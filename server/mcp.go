@@ -171,7 +171,7 @@ func (s *Server) mcpTools(context.Context) []mcpserver.Tool {
 			out = append(out, s.mcpHostTool(spec, ht))
 		}
 	}
-	out = append(out, s.mcpSetAgentTrafficBindingTool())
+	out = append(out, s.mcpSetAgentTrafficBindingTool(), s.mcpSetFindingStatusTool())
 	// Persistent interactive sessions (tmux-backed; nil when tmux is absent).
 	out = append(out, s.mcpSessionTools()...)
 	return out
@@ -219,6 +219,47 @@ func (s *Server) mcpHostTool(spec mcpHostToolSpec, probe actool.CoreTool) mcpser
 			}
 			ctx = agent.WithRunInfo(ctx, agent.RunInfo{TaskID: taskID})
 			return s.mcpCall(ctx, task, probe, args)
+		},
+	}
+}
+
+// mcpSetFindingStatusTool exposes finding triage (confirmed, fixed, false
+// positive, ...) so the external agent can close the retest loop.
+func (s *Server) mcpSetFindingStatusTool() mcpserver.Tool {
+	return mcpserver.Tool{
+		Name:        "set_finding_status",
+		Description: "Set the triage status of a standalone finding record (finding_id from list_findings / report_finding). Valid: pending, in_progress, confirmed, resolved, fixed, false_positive, ignored, duplicate, risk_accepted.",
+		InputSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"finding_id": map[string]any{"type": "integer", "description": "Standalone finding record id."},
+				"status":     map[string]any{"type": "string", "description": "New triage status."},
+			},
+			"required": []any{"finding_id", "status"},
+		},
+		Call: func(ctx context.Context, raw json.RawMessage) (string, bool, error) {
+			var a struct {
+				FindingID json.RawMessage `json:"finding_id"`
+				Status    string          `json:"status"`
+			}
+			_ = json.Unmarshal(raw, &a)
+			id := parseMCPID(a.FindingID)
+			if id <= 0 {
+				return "finding_id is required", true, nil
+			}
+			status := strings.TrimSpace(a.Status)
+			if !db.ValidFindingStatus(status) {
+				return "invalid status: " + status, true, nil
+			}
+			from, found, notified, err := s.m.pg.SetFindingStatusWithNotify(ctx, id, status)
+			if err != nil {
+				return err.Error(), true, nil
+			}
+			if !found {
+				return fmt.Sprintf("finding %d not found", id), true, nil
+			}
+			b, _ := json.Marshal(map[string]any{"finding_id": id, "from": from, "status": status, "notified": notified})
+			return string(b), false, nil
 		},
 	}
 }
