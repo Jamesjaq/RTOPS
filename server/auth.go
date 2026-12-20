@@ -122,12 +122,22 @@ func randomToken(n int) (string, error) {
 // takes effect on the next request instead of at token expiry. epoch is the
 // session revocation counter: bumping it invalidates every token at once.
 func signJWTAs(key []byte, username, role string, epoch int64) (string, error) {
+	return signJWTTenant(key, username, role, "default", epoch)
+}
+
+// signJWTTenant mints a token carrying the active tenant. The tenant claim is
+// what scopes a session to one isolation boundary.
+func signJWTTenant(key []byte, username, role, tenant string, epoch int64) (string, error) {
+	if tenant == "" {
+		tenant = "default"
+	}
 	return jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
-		"sub":  username,
-		"role": role,
-		"ep":   epoch,
-		"exp":  jwt.NewNumericDate(time.Now().Add(jwtTTL)),
-		"iat":  jwt.NewNumericDate(time.Now()),
+		"sub":    username,
+		"role":   role,
+		"tenant": tenant,
+		"ep":     epoch,
+		"exp":    jwt.NewNumericDate(time.Now().Add(jwtTTL)),
+		"iat":    jwt.NewNumericDate(time.Now()),
 	}).SignedString(key)
 }
 
@@ -140,11 +150,16 @@ func signJWT(key []byte) (string, error) {
 // mintToken signs a token carrying the current session epoch, so a later
 // emergency revocation invalidates it.
 func (s *Server) mintToken(key []byte, username, role string) (string, error) {
+	return s.mintTokenForTenant(key, username, role, "default")
+}
+
+// mintTokenForTenant signs a token bound to one tenant.
+func (s *Server) mintTokenForTenant(key []byte, username, role, tenant string) (string, error) {
 	epoch := int64(1)
 	if s.m != nil && s.m.pg != nil {
 		epoch = s.m.pg.SessionEpoch()
 	}
-	return signJWTAs(key, username, role, epoch)
+	return signJWTTenant(key, username, role, tenant, epoch)
 }
 
 // verifyJWT returns true when tokenStr is a valid, non-expired HS256 token.
@@ -230,6 +245,15 @@ func (s *Server) reloadPassHash() (string, error) {
 	return h, nil
 }
 
+// tenantFromClaims reads a token's tenant, defaulting to the single-tenant
+// boundary for tokens minted before tenancy existed.
+func tenantFromClaims(claims jwt.MapClaims) string {
+	if tenant, ok := claims["tenant"].(string); ok && tenant != "" {
+		return tenant
+	}
+	return "default"
+}
+
 // identityForToken validates tok and resolves the account it belongs to. Named
 // users are re-read on every request so a disabled account or changed role is
 // honoured immediately; their token is signed with a key derived from their own
@@ -268,10 +292,10 @@ func (s *Server) identityForToken(tok string) (authIdentity, bool) {
 			return authIdentity{}, false
 		}
 		if verifyJWT(tok, s.signingKey(hash)) {
-			return authIdentity{Username: "ARTEX", Role: "admin"}, true
+			return authIdentity{Username: "ARTEX", Role: "admin", Tenant: tenantFromClaims(claims)}, true
 		}
 		if fresh, err := s.reloadPassHash(); err == nil && fresh != hash && verifyJWT(tok, s.signingKey(fresh)) {
-			return authIdentity{Username: "ARTEX", Role: "admin"}, true
+			return authIdentity{Username: "ARTEX", Role: "admin", Tenant: tenantFromClaims(claims)}, true
 		}
 		return authIdentity{}, false
 	}
@@ -285,7 +309,7 @@ func (s *Server) identityForToken(tok string) (authIdentity, bool) {
 	if !verifyJWT(tok, s.signingKey(u.PasswordHash)) {
 		return authIdentity{}, false
 	}
-	return authIdentity{Username: u.Username, Role: u.Role}, true
+	return authIdentity{Username: u.Username, Role: u.Role, Tenant: tenantFromClaims(claims)}, true
 }
 
 // verifyToken is the boolean compatibility wrapper used by callers that only
@@ -550,7 +574,7 @@ func (s *Server) authMe(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 401, authErrUnauthorized)
 		return
 	}
-	writeJSON(w, 200, map[string]any{"username": id.Username, "role": id.Role})
+	writeJSON(w, 200, map[string]any{"username": id.Username, "role": id.Role, "tenant": id.Tenant})
 }
 
 // GET /api/auth/status — reports whether the admin password has been initialised.
@@ -783,6 +807,7 @@ func (s *Server) authLogin(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Username string `json:"username"`
 		Password string `json:"password"`
+		Tenant   string `json:"tenant"` // platform admin only: act for this tenant
 	}
 	if err := decode(r, &req); err != nil {
 		writeErr(w, 400, authErrBadRequest)
@@ -840,12 +865,27 @@ func (s *Server) authLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	s.setPassHash(hash)
 	s.limiter().reset(key)
-	tok, err := s.mintToken(s.signingKey(hash), "ARTEX", "admin")
+	// The platform admin may choose the tenant to act for; everyone else stays
+	// on the default boundary until users have home tenants.
+	tenant := "default"
+	if requested := strings.TrimSpace(req.Tenant); requested != "" {
+		saved, err := pg.GetTenant(requested)
+		if err != nil {
+			writeErr(w, 503, authErrDataSourceUnavailable)
+			return
+		}
+		if saved == nil || saved.DisabledAt != nil {
+			writeErr(w, 400, "unknown or disabled tenant")
+			return
+		}
+		tenant = requested
+	}
+	tok, err := s.mintTokenForTenant(s.signingKey(hash), "ARTEX", "admin", tenant)
 	if err != nil {
 		writeErr(w, 500, authErrTokenGen)
 		return
 	}
-	writeJSON(w, 200, map[string]any{"token": tok, "username": "ARTEX", "role": "admin"})
+	writeJSON(w, 200, map[string]any{"token": tok, "username": "ARTEX", "role": "admin", "tenant": tenant})
 }
 
 // dummyBcryptHash returns a real bcrypt hash used only to equalise timing for

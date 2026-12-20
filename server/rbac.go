@@ -24,6 +24,7 @@ import (
 type authIdentity struct {
 	Username string
 	Role     string
+	Tenant   string // active tenant; "default" for single-tenant installs
 }
 
 type identityKey struct{}
