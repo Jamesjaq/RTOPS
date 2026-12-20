@@ -145,6 +145,7 @@ func (s *Server) mcpTools(context.Context) []mcpserver.Tool {
 		s.mcpCreateTaskTool(),
 		s.mcpGetTaskTool(),
 		s.mcpSetTrafficCaptureTool(),
+		s.mcpTaskActivityTool(),
 	}
 	// Probe with a task-less ToolSet: construction never dereferences the
 	// stores, so this yields every description/schema without a task.
@@ -280,6 +281,47 @@ func (s *Server) mcpSetFindingStatusTool() mcpserver.Tool {
 				return fmt.Sprintf("finding %d not found", id), true, nil
 			}
 			b, _ := json.Marshal(map[string]any{"finding_id": id, "from": from, "status": status, "notified": notified})
+			return string(b), false, nil
+		},
+	}
+}
+
+// mcpTaskActivityTool exposes a task's activity stream (including the mirrored
+// OpenCode actions) so the benchmark and the agent can judge how work was done.
+func (s *Server) mcpTaskActivityTool() mcpserver.Tool {
+	return mcpserver.Tool{
+		Name:        "task_activity",
+		Description: "Recent activity rows of a task: worker, kind, tool, summary, is_error, timestamp (newest first).",
+		InputSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"task_id": map[string]any{"type": "integer", "description": "ARTEX task id."},
+				"limit":   map[string]any{"type": "integer", "description": "Rows to return (default 200, max 1000)."},
+			},
+			"required": []any{"task_id"},
+		},
+		Call: func(_ context.Context, raw json.RawMessage) (string, bool, error) {
+			var a struct {
+				TaskID json.RawMessage `json:"task_id"`
+				Limit  int             `json:"limit"`
+			}
+			_ = json.Unmarshal(raw, &a)
+			id := parseMCPID(a.TaskID)
+			t, ok := s.m.Task(strconv.FormatInt(id, 10))
+			if !ok {
+				return fmt.Sprintf("task %d not found", id), true, nil
+			}
+			if a.Limit <= 0 {
+				a.Limit = 200
+			}
+			if a.Limit > 1000 {
+				a.Limit = 1000
+			}
+			rows, _, err := t.Store.ActivityList(nil, 0, a.Limit)
+			if err != nil {
+				return err.Error(), true, nil
+			}
+			b, _ := json.Marshal(map[string]any{"count": len(rows), "activity": rows})
 			return string(b), false, nil
 		},
 	}
