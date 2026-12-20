@@ -1293,7 +1293,9 @@
       "intent": "インテント",
       "fact": "事実",
       "finding": "脆弱性",
-      "digest": "圧縮"
+      "digest": "圧縮",
+      "loot": "獲得物",
+      "access": "アクセス権"
     },
     "rel": {
       "spawns": "派生",

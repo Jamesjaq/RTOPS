@@ -1293,7 +1293,9 @@
       "intent": "Intención",
       "fact": "Hecho",
       "finding": "Vulnerabilidad",
-      "digest": "Resumen"
+      "digest": "Resumen",
+      "loot": "Botín",
+      "access": "Acceso"
     },
     "rel": {
       "spawns": "Genera",

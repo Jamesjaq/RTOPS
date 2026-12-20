@@ -1293,7 +1293,9 @@
       "intent": "意图",
       "fact": "事实",
       "finding": "漏洞",
-      "digest": "压缩"
+      "digest": "压缩",
+      "loot": "战利品",
+      "access": "访问权限"
     },
     "rel": {
       "spawns": "派生",

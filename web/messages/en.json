@@ -1293,7 +1293,9 @@
       "intent": "Intent",
       "fact": "Fact",
       "finding": "Finding",
-      "digest": "Digest"
+      "digest": "Digest",
+      "loot": "Loot",
+      "access": "Access"
     },
     "rel": {
       "spawns": "Spawns",

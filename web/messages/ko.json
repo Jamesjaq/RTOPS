@@ -1293,7 +1293,9 @@
       "intent": "의도",
       "fact": "사실",
       "finding": "취약점",
-      "digest": "압축"
+      "digest": "압축",
+      "loot": "획득 정보",
+      "access": "접근 권한"
     },
     "rel": {
       "spawns": "파생",
