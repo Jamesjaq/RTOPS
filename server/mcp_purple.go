@@ -28,6 +28,127 @@ func (s *Server) mcpPurpleTools() []mcpserver.Tool {
 		s.mcpListDetectionsTool(),
 		s.mcpTransitionDetectionTool(),
 		s.mcpRunSafetyLabTool(),
+		s.mcpValidateDetectionTool(),
+	}
+}
+
+// mcpValidateDetectionTool evaluates a Sigma rule against real test cases: each
+// case is a log event plus whether the rule is expected to match. This is the
+// per-rule validation the safety lab cannot provide (it tests the guard, not a
+// rule). Only Sigma is evaluable - YARA/Suricata are inventory by design.
+func (s *Server) mcpValidateDetectionTool() mcpserver.Tool {
+	type testCase struct {
+		Name        string         `json:"name"`
+		Log         map[string]any `json:"log"`
+		ShouldMatch *bool          `json:"should_match"`
+	}
+	return mcpserver.Tool{
+		Name: "validate_detection",
+		Description: "Validate a Sigma rule against test cases: each case is a log event and whether the rule should match it. " +
+			"Returns per-case results, detection rate and false-positive rate. Give rule_id (stored rule) or content (inline Sigma).",
+		InputSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"rule_id": map[string]any{"type": "integer", "description": "Stored detection rule id (uses its current version)."},
+				"content": map[string]any{"type": "string", "description": "Inline Sigma document (instead of rule_id)."},
+				"cases": map[string]any{
+					"type": "array",
+					"items": map[string]any{
+						"type": "object",
+						"properties": map[string]any{
+							"name":         map[string]any{"type": "string"},
+							"log":          map[string]any{"type": "object", "description": "The event to evaluate."},
+							"should_match": map[string]any{"type": "boolean", "description": "Whether the rule is expected to fire."},
+						},
+						"required": []any{"log", "should_match"},
+					},
+					"description": "Test cases (at least one).",
+				},
+			},
+			"required": []any{"cases"},
+		},
+		Call: func(_ context.Context, raw json.RawMessage) (string, bool, error) {
+			var a struct {
+				RuleID  int64      `json:"rule_id"`
+				Content string     `json:"content"`
+				Cases   []testCase `json:"cases"`
+			}
+			if err := json.Unmarshal(raw, &a); err != nil {
+				return "bad arguments: " + err.Error(), true, nil
+			}
+			if len(a.Cases) == 0 {
+				return "cases is required (one log event per case)", true, nil
+			}
+			content := strings.TrimSpace(a.Content)
+			if content == "" && a.RuleID > 0 {
+				rule, err := s.m.pg.GetDetectionRule(a.RuleID)
+				if err != nil || rule == nil {
+					return fmt.Sprintf("detection rule %d not found", a.RuleID), true, nil
+				}
+				if rule.Format != "sigma" {
+					return fmt.Sprintf("rule %d is %s; only sigma rules can be evaluated", a.RuleID, rule.Format), true, nil
+				}
+				version, err := s.m.pg.GetRuleVersion(a.RuleID, rule.CurrentVersion)
+				if err != nil || version == nil {
+					return fmt.Sprintf("rule %d version %d not found", a.RuleID, rule.CurrentVersion), true, nil
+				}
+				content = version.Content
+			}
+			if content == "" {
+				return "rule_id or content is required", true, nil
+			}
+			rule, err := intel.ParseSigma([]byte(content))
+			if err != nil {
+				return "sigma parse: " + err.Error(), true, nil
+			}
+			var tp, tn, fp, fn int
+			results := make([]map[string]any, 0, len(a.Cases))
+			for i, tc := range a.Cases {
+				name := tc.Name
+				if name == "" {
+					name = fmt.Sprintf("case-%d", i+1)
+				}
+				if tc.ShouldMatch == nil {
+					return name + ": should_match is required", true, nil
+				}
+				matched, err := intel.MatchSigma(rule.Detection, tc.Log)
+				if err != nil {
+					return name + ": " + err.Error(), true, nil
+				}
+				verdict := "true_negative"
+				switch {
+				case *tc.ShouldMatch && matched:
+					tp++
+					verdict = "true_positive"
+				case *tc.ShouldMatch && !matched:
+					fn++
+					verdict = "false_negative"
+				case !*tc.ShouldMatch && matched:
+					fp++
+					verdict = "false_positive"
+				default:
+					tn++
+				}
+				results = append(results, map[string]any{
+					"name": name, "should_match": *tc.ShouldMatch, "matched": matched, "verdict": verdict,
+				})
+			}
+			report := map[string]any{
+				"rule": rule.Name, "cases": len(a.Cases), "results": results,
+				"true_positive": tp, "true_negative": tn, "false_positive": fp, "false_negative": fn,
+			}
+			if tp+fn > 0 {
+				report["detection_rate"] = float64(tp) / float64(tp+fn)
+			}
+			if fp+tn > 0 {
+				report["false_positive_rate"] = float64(fp) / float64(fp+tn)
+			}
+			b, err := json.Marshal(report)
+			if err != nil {
+				return err.Error(), true, nil
+			}
+			return string(b), false, nil
+		},
 	}
 }
 
