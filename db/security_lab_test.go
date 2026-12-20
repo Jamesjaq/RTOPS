@@ -41,6 +41,10 @@ func TestLabScenarioLifecycleAndRuns(t *testing.T) {
 	defer d.Close()
 
 	s := labScenarioForTest()
+	// A crashed earlier run may have left this name+version behind; the test
+	// must be rerunnable, so clear it before creating.
+	_, _ = d.Exec(`DELETE FROM sec_lab_runs WHERE scenario_id IN (SELECT id FROM sec_lab_scenarios WHERE name=$1 AND version=$2)`, s.Name, s.Version)
+	_, _ = d.Exec(`DELETE FROM sec_lab_scenarios WHERE name=$1 AND version=$2`, s.Name, s.Version)
 	saved, err := d.CreateLabScenario(s)
 	if err != nil {
 		t.Fatal(err)

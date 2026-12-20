@@ -313,6 +313,11 @@ func TestIndicatorNormalizationAndImport(t *testing.T) {
 func TestStixBundleImportQuarantinesAndNormalizes(t *testing.T) {
 	d := openSecurityTestDB(t)
 	defer d.Close()
+	// The bundle uses fixed STIX ids; clear rows a prior run may have left so
+	// the global listing assertion stays deterministic.
+	for _, stixID := range []string{"indicator--aaaaaaaa-2222-3333-4444-555555555555", "indicator--bbbbbbbb-2222-3333-4444-555555555555"} {
+		_, _ = d.Exec(`DELETE FROM sec_stix_objects WHERE stix_id=$1`, stixID)
+	}
 
 	tag := time.Now().UnixNano()
 	ip := fmt.Sprintf("203.0.113.%d", tag%200+1)
