@@ -129,6 +129,66 @@ func (g *Guard) WithEmergencyStopFunc(fn func() bool) *Guard {
 // Hooks returns the hook registry to attach to an agent session.
 func (g *Guard) Hooks() *hook.Registry { return g.reg }
 
+// Evaluate returns a non-blocking policy verdict for one tool call:
+// "allow", "ask" or "deny", plus an explanation. Unlike the PreToolUse hook it
+// never waits for a human approval and never calls the LLM fallback judge, so it
+// is suitable for relaying a decision into an external agent's own permission
+// UI. It mirrors the same inputs the hook uses (emergency stop, egress policy,
+// risk assessment, intercept rules), in the same order.
+func (g *Guard) Evaluate(ctx context.Context, tool string, input []byte) (string, string) {
+	if g == nil {
+		return "allow", ""
+	}
+	stopped := g.emergencyStop.Load()
+	if g.emergencyStopFn != nil {
+		stopped = g.emergencyStopFn()
+	}
+	if stopped {
+		return "deny", systemBlockMessage("紧急停止已启用：所有工具调用被冻结，需管理员解除后才能继续。")
+	}
+	if tool == "web_search" && g.egressEnforce.Load() && !g.egressAllowsAll.Load() {
+		return "deny", systemBlockMessage("出站白名单强制生效时，联网搜索会绕过记录代理，已拒绝。")
+	}
+	if tool == "Bash" && g.egressEnforce.Load() && !g.egressAllowsAll.Load() {
+		var in struct {
+			Command string `json:"command"`
+		}
+		_ = json.Unmarshal(input, &in)
+		if usesNonProxyEgress(in.Command) {
+			return "deny", systemBlockMessage("出站白名单强制生效时，nc/ssh/dig 等非 HTTP 工具会绕过记录代理，已拒绝。")
+		}
+	}
+	if g.risk != nil {
+		if a := g.risk.Assess(ctx, tool, input); a != nil {
+			switch a.Recommended {
+			case "block", "quarantine":
+				return "deny", systemBlockMessage("风险评估判定为 " + a.Level.String() + "：" + a.Reason)
+			case "pause":
+				// The blocking hook would open an approval here; a non-blocking
+				// caller gets "ask" and decides how to prompt.
+				return "ask", "风险评估判定为 high：" + a.Reason
+			case "restrict":
+				if !isReadOnlyTool(tool) {
+					return "deny", systemBlockMessage("风险评估判定为 medium，仅允许只读操作：" + a.Reason)
+				}
+			}
+		}
+	}
+	if g.interceptor != nil && g.interceptor.IsToolEnabled(tool) {
+		if dec, matched := g.interceptor.Match(tool, input); matched {
+			switch dec.Action {
+			case "deny":
+				return "deny", systemBlockMessage(dec.Message)
+			case "ask":
+				return "ask", dec.Message
+			case "allow":
+				return "allow", ""
+			}
+		}
+	}
+	return "allow", ""
+}
+
 func (g *Guard) preToolUse(ctx context.Context, ev hook.Event) hook.Result {
 	stopped := g.emergencyStop.Load()
 	if g.emergencyStopFn != nil {
