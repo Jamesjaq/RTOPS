@@ -67,8 +67,8 @@ func TestStructuredC2ToolsRequireConfig(t *testing.T) {
 	})
 	t.Setenv("ARTEX_SLIVER_CONFIG", path)
 	tools := s.mcpStructuredC2Tools()
-	if len(tools) != 10 {
-		t.Fatalf("tools with a config = %d, want 10", len(tools))
+	if len(tools) != 12 {
+		t.Fatalf("tools with a config = %d, want 12", len(tools))
 	}
 	names := map[string]bool{}
 	for _, tool := range tools {
