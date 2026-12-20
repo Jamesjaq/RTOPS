@@ -7,12 +7,14 @@
 package main
 
 import (
+	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
 	"strings"
 
 	"github.com/Autumn-27/artex/security/release"
+	"github.com/Autumn-27/artex/security/revocation"
 )
 
 func main() {
@@ -25,6 +27,7 @@ func run() int {
 	verifyOnly := flag.Bool("verify", false, "verify the package without writing anything")
 	trust := flag.String("trust", "", "comma-separated hex public keys the package must be signed by")
 	keyring := flag.String("keyring", "", "path to a keyring file; verified packages append their announced next key")
+	revokedPath := flag.String("revoked", "", "path to a signed revocation artifact (revocation_list JSON); refuses revoked signing keys")
 	flag.Parse()
 
 	if *packagePath == "" || (!*verifyOnly && *dir == "") {
@@ -49,6 +52,28 @@ func run() int {
 			return 1
 		}
 		trusted = append(trusted, keys...)
+	}
+	var revokedKeys map[string]bool
+	if *revokedPath != "" {
+		keys, err := loadRevocationKeys(*revokedPath, trusted)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "revocation: %v\n", err)
+			return 1
+		}
+		revokedKeys = keys
+	}
+	// A revoked signing key is refused before anything is verified or written:
+	// the signature would be valid, and that is exactly the point.
+	if revokedKeys != nil {
+		var pkg release.Package
+		if err := json.Unmarshal(raw, &pkg); err != nil {
+			fmt.Fprintf(os.Stderr, "release package is not valid JSON: %v\n", err)
+			return 1
+		}
+		if revokedKeys[strings.ToLower(pkg.PublicKey)] {
+			fmt.Fprintf(os.Stderr, "refused: package signed by a revoked key %s\n", pkg.PublicKey)
+			return 1
+		}
 	}
 	if *verifyOnly {
 		var payload release.Payload
@@ -94,4 +119,49 @@ func run() int {
 		}
 	}
 	return 0
+}
+
+// loadRevocationKeys reads a signed revocation artifact (the JSON returned by
+// revocation_list) and returns the withdrawn public keys. With trusted keys
+// configured, the artifact's signing key must be one of them.
+func loadRevocationKeys(path string, trusted []string) (map[string]bool, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var doc struct {
+		Body      json.RawMessage `json:"body"`
+		Signature string          `json:"signature"`
+		PublicKey string          `json:"public_key"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return nil, err
+	}
+	if len(doc.Body) == 0 || doc.Signature == "" || doc.PublicKey == "" {
+		return nil, fmt.Errorf("not a revocation artifact (body, signature and public_key are required)")
+	}
+	if len(trusted) > 0 {
+		ok := false
+		for _, key := range trusted {
+			if strings.EqualFold(key, doc.PublicKey) {
+				ok = true
+				break
+			}
+		}
+		if !ok {
+			return nil, fmt.Errorf("artifact signed by an untrusted key %s", doc.PublicKey)
+		}
+	}
+	art, err := revocation.Verify(doc.Body, doc.Signature, doc.PublicKey)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, node := range art.Nodes {
+		out[strings.ToLower(node.PublicKey)] = true
+	}
+	for _, key := range art.Keys {
+		out[strings.ToLower(key)] = true
+	}
+	return out, nil
 }

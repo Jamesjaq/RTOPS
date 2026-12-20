@@ -17,52 +17,18 @@ import (
 
 	"github.com/Autumn-27/artex/mcpserver"
 	"github.com/Autumn-27/artex/security/release"
+	"github.com/Autumn-27/artex/security/revocation"
 )
 
-// revokedNodeRef is one revoked node inside the signed artifact.
-type revokedNodeRef struct {
-	ID        int64  `json:"id"`
-	Name      string `json:"name"`
-	PublicKey string `json:"public_key"`
-	Reason    string `json:"reason"`
-	RevokedAt string `json:"revoked_at"`
-}
-
-// revocationArtifact is the signed body. Field order is fixed: the canonical
-// bytes are its JSON encoding, which is what gets signed and re-derived on
-// verification (JSONB does not preserve key order).
-type revocationArtifact struct {
-	Version            int64            `json:"version"`
-	IssuedAt           string           `json:"issued_at"`
-	SignatureAlgorithm string           `json:"signature_algorithm"`
-	HashAlgorithm      string           `json:"hash_algorithm"`
-	Nodes              []revokedNodeRef `json:"nodes"`
-	Keys               []string         `json:"keys"`
-}
-
-// canonical bytes of an artifact.
-func (a *revocationArtifact) canonical() ([]byte, error) { return json.Marshal(a) }
-
 // verifyRevocationArtifact checks the stored signature against a pinned key.
-func verifyRevocationArtifact(body json.RawMessage, signature, pubHex string) (*revocationArtifact, error) {
-	art := &revocationArtifact{}
-	if err := json.Unmarshal(body, art); err != nil {
-		return nil, fmt.Errorf("artifact body: %w", err)
-	}
-	canonical, err := art.canonical()
-	if err != nil {
-		return nil, err
-	}
-	if err := release.VerifyBytes(pubHex, signature, canonical); err != nil {
-		return nil, err
-	}
-	return art, nil
+func verifyRevocationArtifact(body json.RawMessage, signature, pubHex string) (*revocation.Artifact, error) {
+	return revocation.Verify(body, signature, pubHex)
 }
 
 func (s *Server) mcpNodeTools() []mcpserver.Tool {
 	return []mcpserver.Tool{
 		s.mcpNodeRegisterTool(), s.mcpNodeListTool(), s.mcpNodeRevokeTool(),
-		s.mcpRevocationListTool(), s.mcpRevocationCheckTool(),
+		s.mcpRevokeKeyTool(), s.mcpRevocationListTool(), s.mcpRevocationCheckTool(),
 	}
 }
 
@@ -120,7 +86,7 @@ func (s *Server) mcpNodeListTool() mcpserver.Tool {
 }
 
 // rebuildRevocations regenerates and signs the artifact for a version.
-func (s *Server) rebuildRevocations(version int64) (*revocationArtifact, string, error) {
+func (s *Server) rebuildRevocations(version int64) (*revocation.Artifact, string, error) {
 	key, _ := s.m.releaseSigningKeys()
 	if key == nil {
 		return nil, "", errors.New("release signing key is unavailable")
@@ -129,25 +95,30 @@ func (s *Server) rebuildRevocations(version int64) (*revocationArtifact, string,
 	if err != nil {
 		return nil, "", err
 	}
-	art := &revocationArtifact{
+	art := &revocation.Artifact{
 		Version: version, IssuedAt: time.Now().UTC().Format(time.RFC3339),
 		SignatureAlgorithm: release.SigEd25519, HashAlgorithm: release.HashSHA256,
-		Nodes: []revokedNodeRef{}, Keys: []string{},
+		Nodes: []revocation.Node{}, Keys: []string{},
+	}
+	if keys, err := s.m.pg.ListRevokedKeys(); err == nil {
+		for _, key := range keys {
+			art.Keys = append(art.Keys, key.PublicKey)
+		}
 	}
 	for _, node := range nodes {
 		if node.RevokedAt == nil {
 			continue
 		}
-		art.Nodes = append(art.Nodes, revokedNodeRef{
+		art.Nodes = append(art.Nodes, revocation.Node{
 			ID: node.ID, Name: node.Name, PublicKey: node.PublicKey,
 			Reason: node.RevokeReason, RevokedAt: node.RevokedAt.UTC().Format(time.RFC3339),
 		})
 	}
-	canonical, err := art.canonical()
+	signature, err := revocation.Sign(key, art)
 	if err != nil {
 		return nil, "", err
 	}
-	return art, release.SignBytes(key, canonical), nil
+	return art, signature, nil
 }
 
 func (s *Server) mcpNodeRevokeTool() mcpserver.Tool {
@@ -201,6 +172,55 @@ func (s *Server) mcpNodeRevokeTool() mcpserver.Tool {
 	}
 }
 
+func (s *Server) mcpRevokeKeyTool() mcpserver.Tool {
+	return mcpserver.Tool{
+		Name:        "revoke_key",
+		Description: "Withdraw a signing/operator key from trust and republish the signed revocation artifact (version + 1).",
+		InputSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"public_key": map[string]any{"type": "string", "description": "Ed25519 public key, hex."},
+				"reason":     map[string]any{"type": "string", "description": "Why it is revoked."},
+			},
+			"required": []any{"public_key"},
+		},
+		Call: func(_ context.Context, raw json.RawMessage) (string, bool, error) {
+			var a struct {
+				PublicKey string `json:"public_key"`
+				Reason    string `json:"reason"`
+			}
+			_ = json.Unmarshal(raw, &a)
+			key := strings.ToLower(strings.TrimSpace(a.PublicKey))
+			decoded, err := hex.DecodeString(key)
+			if err != nil || len(decoded) != ed25519.PublicKeySize {
+				return "public_key must be a hex Ed25519 public key", true, nil
+			}
+			reason := strings.TrimSpace(a.Reason)
+			if reason == "" {
+				reason = "revoked by operator"
+			}
+			if err := s.m.pg.RevokeKey(key, reason); err != nil {
+				return err.Error(), true, nil
+			}
+			state, err := s.m.pg.GetRevocationState()
+			if err != nil {
+				return err.Error(), true, nil
+			}
+			version := state.Version + 1
+			art, signature, err := s.rebuildRevocations(version)
+			if err != nil {
+				return err.Error(), true, nil
+			}
+			body, _ := json.Marshal(art)
+			if err := s.m.pg.SaveRevocationState(version, body, signature); err != nil {
+				return err.Error(), true, nil
+			}
+			b, _ := json.Marshal(map[string]any{"version": version, "revoked_keys": len(art.Keys)})
+			return string(b), false, nil
+		},
+	}
+}
+
 func (s *Server) mcpRevocationListTool() mcpserver.Tool {
 	return mcpserver.Tool{
 		Name:        "revocation_list",
@@ -217,7 +237,7 @@ func (s *Server) mcpRevocationListTool() mcpserver.Tool {
 				pub = release.PublicKeyHex(key)
 			}
 			verified := false
-			var art *revocationArtifact
+			var art *revocation.Artifact
 			if pub != "" {
 				if parsed, err := verifyRevocationArtifact(state.Body, state.Signature, pub); err == nil {
 					art, verified = parsed, true
@@ -269,18 +289,25 @@ func (s *Server) mcpRevocationCheckTool() mcpserver.Tool {
 				return "revocation artifact is not trustworthy: " + err.Error(), true, nil
 			}
 			wantKey := strings.ToLower(strings.TrimSpace(a.PublicKey))
-			revoked := false
-			var entry *revokedNodeRef
+			revoked, kind := false, ""
+			var entry *revocation.Node
 			for i := range art.Nodes {
 				node := art.Nodes[i]
 				if (a.NodeID > 0 && node.ID == a.NodeID) || (wantKey != "" && strings.EqualFold(node.PublicKey, wantKey)) {
-					revoked = true
-					entry = &art.Nodes[i]
+					revoked, kind, entry = true, "node", &art.Nodes[i]
 					break
 				}
 			}
+			if !revoked && wantKey != "" {
+				for _, key := range art.Keys {
+					if strings.EqualFold(key, wantKey) {
+						revoked, kind = true, "key"
+						break
+					}
+				}
+			}
 			b, _ := json.Marshal(map[string]any{
-				"version": state.Version, "verified": true, "revoked": revoked, "entry": entry,
+				"version": state.Version, "verified": true, "revoked": revoked, "kind": kind, "entry": entry,
 			})
 			return string(b), false, nil
 		},

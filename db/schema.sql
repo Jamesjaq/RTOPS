@@ -2007,3 +2007,21 @@ CREATE TABLE IF NOT EXISTS tenants (
     disabled_at TIMESTAMPTZ
 );
 INSERT INTO tenants(id, name) VALUES ('default', 'Default') ON CONFLICT (id) DO NOTHING;
+
+-- revoked_keys: signing/operator keys withdrawn from trust. They are folded
+-- into the same signed revocation artifact as nodes.
+CREATE TABLE IF NOT EXISTS revoked_keys (
+    public_key TEXT PRIMARY KEY,
+    reason     TEXT NOT NULL DEFAULT '',
+    revoked_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- node_leases: active-active coordination. One node holds a lease until it
+-- expires; an expired lease can be taken over, so a crashed node cannot block
+-- the rest of the fleet.
+CREATE TABLE IF NOT EXISTS node_leases (
+    lease_key  TEXT PRIMARY KEY,
+    holder     TEXT NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

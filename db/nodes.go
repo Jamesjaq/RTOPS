@@ -99,3 +99,35 @@ func (d *DB) SaveRevocationState(version int64, body json.RawMessage, signature 
 		version, string(body), signature)
 	return err
 }
+
+// RevokedKey is one withdrawn key.
+type RevokedKey struct {
+	PublicKey string    `json:"public_key"`
+	Reason    string    `json:"reason"`
+	RevokedAt time.Time `json:"revoked_at"`
+}
+
+// RevokeKey withdraws a key from trust (idempotent).
+func (d *DB) RevokeKey(publicKey, reason string) error {
+	_, err := d.Exec(`INSERT INTO revoked_keys(public_key, reason) VALUES ($1,$2)
+ON CONFLICT (public_key) DO UPDATE SET reason=EXCLUDED.reason`, publicKey, reason)
+	return err
+}
+
+// ListRevokedKeys returns every withdrawn key.
+func (d *DB) ListRevokedKeys() ([]*RevokedKey, error) {
+	rows, err := d.Query(`SELECT public_key, reason, revoked_at FROM revoked_keys ORDER BY public_key`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []*RevokedKey{}
+	for rows.Next() {
+		k := &RevokedKey{}
+		if err := rows.Scan(&k.PublicKey, &k.Reason, &k.RevokedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, k)
+	}
+	return out, rows.Err()
+}

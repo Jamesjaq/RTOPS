@@ -110,6 +110,28 @@ func TestNodeRevocation(t *testing.T) {
 		t.Fatalf("active node check = %s", out)
 	}
 
+	// Key revocation: a withdrawn key is reported by the artifact and by the
+	// release-verify helper, and a fresh key stays trusted.
+	revokedPub, _, _ := ed25519.GenerateKey(rand.Reader)
+	revokedHex := hex.EncodeToString(revokedPub)
+	trustedPub, _, _ := ed25519.GenerateKey(rand.Reader)
+	trustedHex := hex.EncodeToString(trustedPub)
+	if text, isErr, _ := s.mcpRevokeKeyTool().Call(ctx, json.RawMessage(fmt.Sprintf(`{"public_key":%q,"reason":"lab key"}`, revokedHex))); isErr {
+		t.Fatalf("revoke_key: %s", text)
+	}
+	for key, want := range map[string]bool{revokedHex: true, trustedHex: false} {
+		out, isErr, err := s.mcpRevocationCheckTool().Call(ctx, json.RawMessage(fmt.Sprintf(`{"public_key":%q}`, key)))
+		if err != nil || isErr {
+			t.Fatalf("revocation_check(%s): %s %v", key, out, err)
+		}
+		if strings.Contains(out, `"revoked":true`) != want {
+			t.Fatalf("revocation_check(%s) = %s, want revoked=%v", key, out, want)
+		}
+		if revoked, _ := s.releaseKeyRevoked(key); revoked != want {
+			t.Fatalf("releaseKeyRevoked(%s) = %v, want %v", key, revoked, want)
+		}
+	}
+
 	// A tampered artifact must be refused, not silently trusted.
 	var stored map[string]any
 	state, _ := m.pg.GetRevocationState()

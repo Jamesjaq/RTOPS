@@ -321,7 +321,36 @@ func (s *Server) secVerifyRelease(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"valid": false, "reason": "package hash mismatch"})
 		return
 	}
-	writeJSON(w, 200, map[string]any{"valid": true, "version": pkg.Version})
+	revoked, revocationChecked := s.releaseKeyRevoked(pkg.PublicKey)
+	writeJSON(w, 200, map[string]any{
+		"valid": true, "version": pkg.Version,
+		"revoked": revoked, "revocation_checked": revocationChecked,
+	})
+}
+
+// releaseKeyRevoked reports whether a key appears in the verified revocation
+// artifact. checked=false means the artifact could not be verified - callers
+// report that instead of silently treating the key as trusted.
+func (s *Server) releaseKeyRevoked(pubHex string) (revoked, checked bool) {
+	if s.m == nil || s.m.pg == nil {
+		return false, false
+	}
+	state, err := s.m.pg.GetRevocationState()
+	if err != nil {
+		return false, false
+	}
+	key, _ := s.m.releaseSigningKeys()
+	if key == nil {
+		return false, false
+	}
+	art, err := verifyRevocationArtifact(state.Body, state.Signature, release.PublicKeyHex(key))
+	if err != nil {
+		return false, false
+	}
+	if revoked, _ := art.IsRevoked(pubHex); revoked {
+		return true, true
+	}
+	return false, true
 }
 
 // GET /api/v1/security/releases/{id}/diff
