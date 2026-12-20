@@ -182,6 +182,7 @@ func (s *Server) mcpPlanPathsTool() mcpserver.Tool {
 				"max_expansions": map[string]any{"type": "integer", "description": "Search bound (default 20000)."},
 				"max_cost":       map[string]any{"type": "number", "description": "Optional total cost cap."},
 				"sensitivity":    map[string]any{"type": "boolean", "description": "Also rank which single missing predicate unlocks the most."},
+				"experience":     map[string]any{"type": "boolean", "description": "Price actions by cross-engagement success rates."},
 			},
 			"required": []any{"goal"},
 		},
@@ -195,6 +196,7 @@ func (s *Server) mcpPlanPathsTool() mcpserver.Tool {
 				MaxExpansions int              `json:"max_expansions"`
 				MaxCost       float64          `json:"max_cost"`
 				Sensitivity   bool             `json:"sensitivity"`
+				Experience    bool             `json:"experience"`
 			}
 			if err := json.Unmarshal(raw, &a); err != nil {
 				return "bad arguments: " + err.Error(), true, nil
@@ -217,12 +219,27 @@ func (s *Server) mcpPlanPathsTool() mcpserver.Tool {
 				return err.Error(), true, nil
 			}
 			actions = append(actions, a.Actions...)
+			experienceApplied := 0
+			if a.Experience {
+				if rates, err := s.m.pg.TechniqueSuccessRates(); err == nil {
+					for i := range actions {
+						if actions[i].Technique == "" {
+							continue
+						}
+						if rate, ok := rates[actions[i].Technique]; ok {
+							actions[i].Cost = experienceAdjustedCost(actions[i].Cost, rate)
+							experienceApplied++
+						}
+					}
+				}
+			}
 			opts := planner.Options{MaxPaths: a.MaxPaths, MaxExpansions: a.MaxExpansions, MaxCost: a.MaxCost}
 			result := planner.Search(actions, start, goal, opts)
 			report := map[string]any{
 				"goal": goal, "start_facts": start.Facts(), "actions": len(actions),
 				"found": result.Found, "plans": result.Plans,
 				"expansions": result.Expansions, "truncated": result.Truncated,
+				"experience_applied": experienceApplied,
 			}
 			if result.Reason != "" {
 				report["reason"] = result.Reason

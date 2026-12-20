@@ -1955,3 +1955,19 @@ CREATE TABLE IF NOT EXISTS finding_proofs (
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_finding_proofs_task ON finding_proofs(task_id, finding_node_id);
+
+-- technique_experience: outcome statistics per technique and tech stack. It is
+-- the cross-engagement memory: benchmarks and emulations feed it, and the
+-- planner reads it back as adjusted costs.
+CREATE TABLE IF NOT EXISTS technique_experience (
+    id           BIGSERIAL PRIMARY KEY,
+    technique    TEXT NOT NULL,
+    tech_stack   TEXT NOT NULL DEFAULT '',
+    attempts     INTEGER NOT NULL DEFAULT 0,
+    successes    INTEGER NOT NULL DEFAULT 0,
+    total_steps  INTEGER NOT NULL DEFAULT 0,
+    last_outcome TEXT NOT NULL DEFAULT '',
+    updated_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (technique, tech_stack)
+);
+CREATE INDEX IF NOT EXISTS idx_technique_experience_tech ON technique_experience(technique);
