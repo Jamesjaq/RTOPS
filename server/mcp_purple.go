@@ -11,6 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"strings"
 
 	"github.com/Autumn-27/artex/mcpserver"
@@ -29,6 +30,105 @@ func (s *Server) mcpPurpleTools() []mcpserver.Tool {
 		s.mcpTransitionDetectionTool(),
 		s.mcpRunSafetyLabTool(),
 		s.mcpValidateDetectionTool(),
+		s.mcpDetectionCheckTool(),
+	}
+}
+
+// syntheticProcessEvent models the process-creation view of a command, the
+// shape most offensive Sigma rules match on.
+func syntheticProcessEvent(command, image, user string) map[string]any {
+	if image == "" {
+		image = "/bin/bash"
+	}
+	if user == "" {
+		user = os.Getenv("USER")
+	}
+	return map[string]any{
+		"CommandLine": command,
+		"Image":       image,
+		"ParentImage": "",
+		"User":        user,
+		"EventID":     1,
+		"Channel":     "Microsoft-Windows-Sysmon/Operational",
+		"message":     command,
+		"cmd":         command,
+		"winlog":      map[string]any{"event_id": 1, "channel": "Microsoft-Windows-Sysmon/Operational"},
+	}
+}
+
+// matchSigmaRule parses one stored rule body and evaluates it against an event.
+func matchSigmaRule(content string, event map[string]any) (bool, error) {
+	parsed, err := intel.ParseSigma([]byte(content))
+	if err != nil {
+		return false, err
+	}
+	return intel.MatchSigma(parsed.Detection, event)
+}
+
+// mcpDetectionCheckTool: before an action, estimate which active detection
+// rules would fire for it. This is the purple loop turned around - offense that
+// knows its own detectability (and can pick a quieter equivalent).
+func (s *Server) mcpDetectionCheckTool() mcpserver.Tool {
+	return mcpserver.Tool{
+		Name: "detection_check",
+		Description: "Estimate which active Sigma detection rules would fire for a command or tool action " +
+			"(process-creation view: CommandLine/Image/User/EventID). Use it before running something to pick a quieter alternative.",
+		InputSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"command": map[string]any{"type": "string", "description": "Command or action text to evaluate."},
+				"image":   map[string]any{"type": "string", "description": "Process image (optional, default /bin/bash)."},
+				"user":    map[string]any{"type": "string", "description": "User (optional)."},
+			},
+			"required": []any{"command"},
+		},
+		Call: func(_ context.Context, raw json.RawMessage) (string, bool, error) {
+			var a struct {
+				Command string `json:"command"`
+				Image   string `json:"image"`
+				User    string `json:"user"`
+			}
+			if err := json.Unmarshal(raw, &a); err != nil || strings.TrimSpace(a.Command) == "" {
+				return "command is required", true, nil
+			}
+			rules, err := s.m.pg.ListDetectionRules("active", 500)
+			if err != nil {
+				return err.Error(), true, nil
+			}
+			event := syntheticProcessEvent(a.Command, a.Image, a.User)
+			hits := []map[string]any{}
+			evaluated, skipped := 0, 0
+			for _, rule := range rules {
+				if rule.Format != "sigma" {
+					skipped++
+					continue
+				}
+				version, err := s.m.pg.GetRuleVersion(rule.ID, rule.CurrentVersion)
+				if err != nil || version == nil {
+					skipped++
+					continue
+				}
+				matched, err := matchSigmaRule(version.Content, event)
+				if err != nil {
+					skipped++ // unsupported construct: say so through the counts, never guess
+					continue
+				}
+				evaluated++
+				if matched {
+					hits = append(hits, map[string]any{"id": rule.ID, "name": rule.Name, "severity": rule.Severity})
+				}
+			}
+			report := map[string]any{
+				"command": a.Command, "active_rules": len(rules),
+				"evaluated": evaluated, "skipped": skipped,
+				"would_detect": len(hits), "detections": hits,
+			}
+			b, err := json.Marshal(report)
+			if err != nil {
+				return err.Error(), true, nil
+			}
+			return string(b), false, nil
+		},
 	}
 }
 
