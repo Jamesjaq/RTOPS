@@ -195,6 +195,8 @@ func (s *Server) mcpTools(context.Context) []mcpserver.Tool {
 	out = append(out, s.mcpOpsecRankTool())
 	// World-state projection and attack planning.
 	out = append(out, s.mcpPlannerTools()...)
+	// Adversary emulation plans and ATT&CK coverage.
+	out = append(out, s.mcpEmulationTools()...)
 	// MCP ecosystem security: audit any MCP server's catalog.
 	out = append(out, s.mcpAuditTool())
 	return out

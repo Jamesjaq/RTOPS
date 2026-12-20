@@ -266,6 +266,13 @@ ON CONFLICT (exploration_id, src_id, rel, dst_id) DO NOTHING`, s.expID, from, re
 
 // SetNodeState updates any node's state (never deletes). content_version bumps
 // so a folded member's state flip invalidates its digest's cached body (§5.3).
+// UpdateNodePayload replaces one node's payload. Callers own the shape and must
+// only use it for their own node kind (e.g. emulation steps updating a plan).
+func (s *ExplorationStore) UpdateNodePayload(id int64, payload json.RawMessage) error {
+	_, err := s.db.Exec(`UPDATE exploration_nodes SET payload=$1 WHERE id=$2 AND exploration_id=$3`, string(payload), id, s.expID)
+	return err
+}
+
 // Trust levels for graph nodes (memory provenance).
 const (
 	TrustObserved  = "observed"  // written by a tool/agent from its own actions

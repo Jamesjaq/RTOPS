@@ -182,7 +182,7 @@ CREATE TABLE IF NOT EXISTS exploration_nodes (
     created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
     completed_at   TIMESTAMPTZ,
-    CONSTRAINT ck_node_kind CHECK (kind IN ('begin','goal','intent','fact','finding','hint','digest','loot','access')),
+    CONSTRAINT ck_node_kind CHECK (kind IN ('begin','goal','intent','fact','finding','hint','digest','loot','access','emulation')),
     CONSTRAINT ck_node_state CHECK (
         (kind='begin'   AND state IN ('open')) OR
         (kind='intent'  AND state IN ('open','running','paused','done','blocked','exhausted','stopped','deleted')) OR
@@ -192,7 +192,8 @@ CREATE TABLE IF NOT EXISTS exploration_nodes (
         (kind='hint'    AND state IN ('active','consumed')) OR
         (kind='digest'  AND state IN ('active','superseded')) OR
         (kind='loot'    AND state IN ('active','spent')) OR
-        (kind='access'  AND state IN ('granted','revoked'))
+        (kind='access'  AND state IN ('granted','revoked')) OR
+        (kind='emulation' AND state IN ('planned','running','done','failed'))
     )
 );
 ALTER TABLE exploration_nodes ADD COLUMN IF NOT EXISTS blocked_reason TEXT;
@@ -213,11 +214,11 @@ BEGIN
         SELECT 1 FROM pg_constraint
         WHERE conrelid='exploration_nodes'::regclass
           AND conname='ck_node_kind'
-          AND pg_get_constraintdef(oid) NOT LIKE '%loot%'
+          AND pg_get_constraintdef(oid) NOT LIKE '%emulation%'
     ) THEN
         ALTER TABLE exploration_nodes DROP CONSTRAINT ck_node_kind;
         ALTER TABLE exploration_nodes ADD CONSTRAINT ck_node_kind
-            CHECK (kind IN ('begin','goal','intent','fact','finding','hint','digest','loot','access'));
+            CHECK (kind IN ('begin','goal','intent','fact','finding','hint','digest','loot','access','emulation'));
     END IF;
 END $$;
 -- ck_node_state: recreate when it lacks the 'paused' (older), 'superseded' (digest rev),
@@ -231,7 +232,8 @@ BEGIN
           AND (pg_get_constraintdef(oid) NOT LIKE '%paused%'
                OR pg_get_constraintdef(oid) NOT LIKE '%superseded%'
                OR pg_get_constraintdef(oid) NOT LIKE '%deleted%'
-               OR pg_get_constraintdef(oid) NOT LIKE '%granted%')
+               OR pg_get_constraintdef(oid) NOT LIKE '%granted%'
+               OR pg_get_constraintdef(oid) NOT LIKE '%emulation%')
     ) THEN
         ALTER TABLE exploration_nodes DROP CONSTRAINT ck_node_state;
         ALTER TABLE exploration_nodes ADD CONSTRAINT ck_node_state CHECK (
@@ -243,7 +245,8 @@ BEGIN
             (kind='hint'    AND state IN ('active','consumed')) OR
             (kind='digest'  AND state IN ('active','superseded')) OR
             (kind='loot'    AND state IN ('active','spent')) OR
-            (kind='access'  AND state IN ('granted','revoked'))
+            (kind='access'  AND state IN ('granted','revoked')) OR
+            (kind='emulation' AND state IN ('planned','running','done','failed'))
         );
     END IF;
 END $$;
