@@ -19,8 +19,12 @@ func TestModeDefaultsToCompatibleHost(t *testing.T) {
 		t.Fatal("existing scanning must remain compatible by default")
 	}
 	t.Setenv(ModeEnv, "sandbox")
-	if !Enabled() {
-		t.Fatal("strict sandbox mode must be explicit")
+	if !Enabled() || Networked() {
+		t.Fatal("strict sandbox mode must be explicit and offline")
+	}
+	t.Setenv(ModeEnv, "sandbox-net")
+	if !Enabled() || !Networked() {
+		t.Fatal("sandbox-net must be isolated but networked")
 	}
 }
 

@@ -72,13 +72,18 @@ func bubblewrapArgs(root string, req Request) ([]string, error) {
 		return nil, errors.New("sandbox command is required")
 	}
 	args := []string{path,
-		"--die-with-parent", "--new-session", "--unshare-all", "--clearenv",
+		"--die-with-parent", "--new-session", "--unshare-all"}
+	// --unshare-all includes the network namespace; --share-net undoes just
+	// that part (bwrap applies options in order).
+	if req.Network {
+		args = append(args, "--share-net")
+	}
+	args = append(args, "--clearenv",
 		"--tmpfs", "/", "--proc", "/proc", "--dev", "/dev", "--perms", "0700", "--size", "268435456", "--tmpfs", "/tmp",
 		"--dir", "/etc", "--bind", root, root,
 		"--chdir", root, "--setenv", "HOME", root, "--setenv", "PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
 		"--setenv", "TMPDIR", "/tmp", "--setenv", "LANG", "C.UTF-8",
-		"--setenv", "PAGER", "cat", "--setenv", "GIT_PAGER", "cat", "--setenv", "SYSTEMD_PAGER", "cat", "--setenv", "DEBIAN_FRONTEND", "noninteractive",
-	}
+		"--setenv", "PAGER", "cat", "--setenv", "GIT_PAGER", "cat", "--setenv", "SYSTEMD_PAGER", "cat", "--setenv", "DEBIAN_FRONTEND", "noninteractive")
 	for i, entry := range req.Env {
 		name, value, ok := strings.Cut(entry, "=")
 		if !ok || name == "" {

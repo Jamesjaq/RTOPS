@@ -21,17 +21,30 @@ import (
 
 const ModeEnv = "ARTEX_TOOL_SANDBOX"
 
+// Sandbox modes. "sandbox" unshares every namespace (no network); "sandbox-net"
+// keeps the same filesystem/process confinement but shares the network, for
+// scanning and exploitation work that must reach the target. Egress policy is
+// still the proxy's job, not the sandbox's. "host" is the compatible default.
+const (
+	ModeHost       = "host"
+	ModeSandbox    = "sandbox"
+	ModeSandboxNet = "sandbox-net"
+)
+
 // Mode is read at this configuration boundary; callers pass only validated
-// execution inputs inward. Strict isolation is opt-in until networked task
-// namespaces are available; "host" remains the compatible default.
+// execution inputs inward.
 func Mode() string {
-	if strings.EqualFold(strings.TrimSpace(os.Getenv(ModeEnv)), "sandbox") {
-		return "sandbox"
+	switch strings.ToLower(strings.TrimSpace(os.Getenv(ModeEnv))) {
+	case ModeSandbox:
+		return ModeSandbox
+	case ModeSandboxNet:
+		return ModeSandboxNet
 	}
-	return "host"
+	return ModeHost
 }
 
-func Enabled() bool { return Mode() == "sandbox" }
+func Enabled() bool   { return Mode() != ModeHost }
+func Networked() bool { return Mode() == ModeSandboxNet }
 
 type Request struct {
 	WorkingDir string
@@ -40,6 +53,9 @@ type Request struct {
 	Timeout    time.Duration
 	Argv       []string
 	Shell      string
+	// Network shares the host network namespace with the sandboxed process
+	// (set from Networked() by Run; tests set it directly).
+	Network bool
 }
 
 // Run returns combined output. A command's non-zero status is part of its
@@ -54,6 +70,7 @@ func Run(ctx context.Context, req Request) (string, error) {
 	if runtime.GOOS != "linux" {
 		return "", errors.New("tool sandbox is unavailable on this platform; refusing host execution (Linux bubblewrap required, or explicitly set ARTEX_TOOL_SANDBOX=host)")
 	}
+	req.Network = Networked()
 	return runBubblewrap(ctx, req)
 }
 
@@ -73,8 +90,12 @@ func Tools() []actool.CoreTool {
 
 func bashTool() actool.CoreTool {
 	base := actool.NewBash()
+	desc := base.Description() + " Runs synchronously in an isolated Linux namespace with no network; only the working directory is writable."
+	if Networked() {
+		desc = base.Description() + " Runs synchronously in an isolated Linux namespace that shares the network; only the working directory is writable."
+	}
 	return actool.Build(actool.Spec{
-		Name: "Bash", Description: base.Description() + " Runs synchronously in an isolated Linux namespace with no network; only the working directory is writable.", Prompt: base.Prompt(), Schema: base.InputSchema(),
+		Name: "Bash", Description: desc, Prompt: base.Prompt(), Schema: base.InputSchema(),
 		Permissions: base.CheckPermissions,
 		Run: func(ctx context.Context, input json.RawMessage, tc *actool.ToolContext) (actool.Result, error) {
 			var in struct {
