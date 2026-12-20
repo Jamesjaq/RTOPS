@@ -25,6 +25,8 @@ func (t *ToolSet) MCPDomainTools() []actool.CoreTool {
 		t.insertAssets(), t.listAssets(), t.listCompanies(), t.addCompanyScope(),
 		// Task scope / coverage denominator.
 		t.addTaskScope(), t.listUntestedAssets(),
+		// Access graph: what is held (loot), what it reaches (access), and paths.
+		t.addLoot(), t.listLoot(), t.grantAccess(), t.listAccess(), t.attackPaths(),
 	}
 	return t.DropCoverageTools(tools)
 }

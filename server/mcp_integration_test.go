@@ -184,6 +184,39 @@ func TestMCPEndpoint(t *testing.T) {
 		t.Fatalf("graph_overview does not show the recorded fact: %s", overview)
 	}
 
+	// Access graph: loot -> access -> path, and the digest summarizes it.
+	must := func(name string, args map[string]any) string {
+		t.Helper()
+		text, isErr := toolText(name, args)
+		if isErr {
+			t.Fatalf("%s failed: %s", name, text)
+		}
+		return text
+	}
+	var lootID int64
+	if n, err := fmt.Sscanf(must("add_loot", map[string]any{
+		"task_id": created.ID, "type": "password", "label": "admin:lab-pass", "host": "127.0.0.1",
+	}), "loot registered: %d", &lootID); err != nil || n != 1 || lootID == 0 {
+		t.Fatalf("add_loot did not return an id")
+	}
+	var accessID int64
+	if n, err := fmt.Sscanf(must("grant_access", map[string]any{
+		"task_id": created.ID, "host": "127.0.0.1", "principal": "admin", "privilege": "admin",
+		"from_ids": []int64{lootID}, "note": "login with the dumped credential",
+	}), "access recorded: %d", &accessID); err != nil || n != 1 || accessID == 0 {
+		t.Fatalf("grant_access did not return an id")
+	}
+	paths := must("attack_paths", map[string]any{"task_id": created.ID, "to_host": "127.0.0.1"})
+	if !strings.Contains(paths, fmt.Sprintf(`"id":%d`, accessID)) {
+		t.Fatalf("attack_paths did not find the access node %d: %s", accessID, paths)
+	}
+	digest := must("engagement_digest", map[string]any{"task_id": created.ID})
+	for _, want := range []string{`"access_graph"`, "admin:lab-pass", `"scope"`, `"goals"`} {
+		if !strings.Contains(digest, want) {
+			t.Fatalf("engagement_digest missing %s: %s", want, digest)
+		}
+	}
+
 	// Missing task_id on a task-scoped tool is a clear tool error, not a panic.
 	if text, isErr := toolText("record_fact", map[string]any{"summary": "no task"}); !isErr || !strings.Contains(text, "task_id") {
 		t.Fatalf("record_fact without task_id = (%q, %v)", text, isErr)

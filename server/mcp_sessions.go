@@ -88,29 +88,45 @@ func (s *Server) sessionShellTool(name string, schema map[string]any, run func(c
 	})
 }
 
+// listArtexSessions returns the tmux sessions owned by ARTEX. An absent tmux
+// server or no matching session is an empty list, not an error.
+func listArtexSessions(ctx context.Context) ([]map[string]any, error) {
+	if _, err := exec.LookPath("tmux"); err != nil {
+		return nil, nil
+	}
+	out, err := runTmux(ctx, "list-sessions", "-F", "#{session_name}\t#{session_windows}\t#{session_created}")
+	if err != nil {
+		if strings.Contains(err.Error(), "no server running") {
+			return nil, nil
+		}
+		return nil, err
+	}
+	rows := []map[string]any{}
+	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+		if !strings.HasPrefix(line, mcpSessionPrefix) {
+			continue
+		}
+		parts := strings.Split(line, "\t")
+		rows = append(rows, map[string]any{
+			"name":    strings.TrimPrefix(parts[0], mcpSessionPrefix),
+			"windows": parts[1], "created": parts[2],
+		})
+	}
+	return rows, nil
+}
+
 func (s *Server) mcpSessionListTool() mcpserver.Tool {
 	return mcpserver.Tool{
 		Name:        "session_list",
 		Description: "List the persistent interactive sessions (tmux) owned by ARTEX.",
 		InputSchema: map[string]any{"type": "object", "properties": map[string]any{}},
 		Call: func(ctx context.Context, _ json.RawMessage) (string, bool, error) {
-			out, err := runTmux(ctx, "list-sessions", "-F", "#{session_name}\t#{session_windows}\t#{session_created}")
+			rows, err := listArtexSessions(ctx)
 			if err != nil {
-				if strings.Contains(err.Error(), "no server running") {
-					return "no sessions", false, nil
-				}
 				return err.Error(), true, nil
 			}
-			var rows []map[string]any
-			for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
-				if !strings.HasPrefix(line, mcpSessionPrefix) {
-					continue
-				}
-				parts := strings.Split(line, "\t")
-				rows = append(rows, map[string]any{
-					"name":    strings.TrimPrefix(parts[0], mcpSessionPrefix),
-					"windows": parts[1], "created": parts[2],
-				})
+			if len(rows) == 0 {
+				return "no sessions", false, nil
 			}
 			b, _ := json.Marshal(map[string]any{"count": len(rows), "sessions": rows})
 			return string(b), false, nil

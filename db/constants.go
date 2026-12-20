@@ -9,6 +9,8 @@ const (
 	KindFinding = "finding" // a confirmed vulnerability (report_finding), distinct from a fact
 	KindHint    = "hint"
 	KindDigest  = "digest" // a compressed fold of cold intents/facts (cold-digest-spec §1); lossless — members kept, restorable by id
+	KindLoot    = "loot"   // credential/material the operator holds (access graph)
+	KindAccess  = "access" // an achieved access level on a host (access graph)
 )
 
 // Digest node states (kind='digest'). A digest is 'active' while it renders in
@@ -36,5 +38,6 @@ const (
 	RelDerivedFrom = "derived_from"
 	RelYields      = "yields"
 	RelProves      = "proves"
-	RelCovers      = "covers" // digest --covers--> member (cold-digest-spec §1); source of truth for "which digest folds node X"
+	RelCovers      = "covers"  // digest --covers--> member (cold-digest-spec §1); source of truth for "which digest folds node X"
+	RelEnables     = "enables" // loot/access --enables--> access (access graph reachability)
 )

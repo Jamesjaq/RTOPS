@@ -77,6 +77,12 @@ var mcpDomainToolSpecs = []mcpDomainToolSpec{
 	{name: "get_worker_trace", taskRequired: true},
 	{name: "add_task_scope", taskRequired: true},
 	{name: "list_untested_assets", taskRequired: true},
+	// Access graph: loot, achieved access and pathfinding between them.
+	{name: "add_loot", taskRequired: true},
+	{name: "list_loot", taskRequired: true},
+	{name: "grant_access", taskRequired: true},
+	{name: "list_access", taskRequired: true},
+	{name: "attack_paths", taskRequired: true},
 	{name: "insert_assets"},
 	{name: "list_assets"},
 	{name: "list_companies"},
@@ -171,7 +177,7 @@ func (s *Server) mcpTools(context.Context) []mcpserver.Tool {
 			out = append(out, s.mcpHostTool(spec, ht))
 		}
 	}
-	out = append(out, s.mcpSetAgentTrafficBindingTool(), s.mcpSetFindingStatusTool())
+	out = append(out, s.mcpSetAgentTrafficBindingTool(), s.mcpSetFindingStatusTool(), s.mcpEngagementDigestTool())
 	// Persistent interactive sessions (tmux-backed; nil when tmux is absent).
 	out = append(out, s.mcpSessionTools()...)
 	return out
