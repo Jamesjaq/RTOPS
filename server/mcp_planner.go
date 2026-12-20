@@ -12,7 +12,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/Autumn-27/artex/db"
@@ -148,14 +147,14 @@ func (s *Server) mcpWorldStateTool() mcpserver.Tool {
 			},
 			"required": []any{"task_id"},
 		},
-		Call: func(_ context.Context, raw json.RawMessage) (string, bool, error) {
+		Call: func(ctx context.Context, raw json.RawMessage) (string, bool, error) {
 			var a struct {
 				TaskID json.RawMessage `json:"task_id"`
 				Extra  []string        `json:"extra"`
 			}
 			_ = json.Unmarshal(raw, &a)
 			id := parseMCPID(a.TaskID)
-			task, ok := s.m.Task(strconv.FormatInt(id, 10))
+			task, ok := s.taskFor(ctx, id)
 			if !ok {
 				return fmt.Sprintf("task %d not found", id), true, nil
 			}
@@ -186,7 +185,7 @@ func (s *Server) mcpPlanPathsTool() mcpserver.Tool {
 			},
 			"required": []any{"goal"},
 		},
-		Call: func(_ context.Context, raw json.RawMessage) (string, bool, error) {
+		Call: func(ctx context.Context, raw json.RawMessage) (string, bool, error) {
 			var a struct {
 				Goal          json.RawMessage  `json:"goal"`
 				TaskID        json.RawMessage  `json:"task_id"`
@@ -208,7 +207,7 @@ func (s *Server) mcpPlanPathsTool() mcpserver.Tool {
 			var task *Task
 			if id := parseMCPID(a.TaskID); id > 0 {
 				var ok bool
-				task, ok = s.m.Task(strconv.FormatInt(id, 10))
+				task, ok = s.taskFor(ctx, id)
 				if !ok {
 					return fmt.Sprintf("task %d not found", id), true, nil
 				}

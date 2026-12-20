@@ -23,7 +23,7 @@ func (s *Server) mcpTenantListTool() mcpserver.Tool {
 		Name:        "tenant_list",
 		Description: "List tenants (the isolation boundary for engagement data).",
 		InputSchema: map[string]any{"type": "object", "properties": map[string]any{}},
-		Call: func(_ context.Context, _ json.RawMessage) (string, bool, error) {
+		Call: func(ctx context.Context, _ json.RawMessage) (string, bool, error) {
 			tenants, err := s.m.pg.ListTenants()
 			if err != nil {
 				return err.Error(), true, nil
@@ -46,7 +46,7 @@ func (s *Server) mcpTenantCreateTool() mcpserver.Tool {
 			},
 			"required": []any{"id"},
 		},
-		Call: func(_ context.Context, raw json.RawMessage) (string, bool, error) {
+		Call: func(ctx context.Context, raw json.RawMessage) (string, bool, error) {
 			var a struct {
 				ID   string `json:"id"`
 				Name string `json:"name"`

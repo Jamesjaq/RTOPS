@@ -38,7 +38,7 @@ func (s *Server) mcpProposeImprovementsTool() mcpserver.Tool {
 			}
 			_ = json.Unmarshal(raw, &a)
 			id := parseMCPID(a.TaskID)
-			if _, ok := s.m.Task(strconv.FormatInt(id, 10)); !ok {
+			if _, ok := s.taskFor(ctx, id); !ok {
 				return fmt.Sprintf("task %d not found", id), true, nil
 			}
 			text, isErr, err := s.mcpRetrospectiveTool().Call(ctx, raw)
@@ -54,7 +54,7 @@ func (s *Server) mcpProposeImprovementsTool() mcpserver.Tool {
 			if len(retro.Levers) == 0 {
 				return `{"proposals":[],"note":"no levers - nothing to propose"}`, false, nil
 			}
-			ts, task := s.mcpToolSet(id)
+			ts, task := s.mcpToolSet(ctx, id)
 			var hint actool.CoreTool
 			for _, cand := range ts.MCPDomainTools() {
 				if cand.Name() == "add_hint" {
@@ -97,7 +97,7 @@ func (s *Server) mcpRetrospectiveTool() mcpserver.Tool {
 			}
 			_ = json.Unmarshal(raw, &a)
 			id := parseMCPID(a.TaskID)
-			t, ok := s.m.Task(strconv.FormatInt(id, 10))
+			t, ok := s.taskFor(ctx, id)
 			if !ok {
 				return fmt.Sprintf("task %d not found", id), true, nil
 			}

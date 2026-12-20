@@ -336,7 +336,7 @@ func (s *Server) sliverExecTool() mcpserver.Tool {
 			if err != nil {
 				return err.Error(), true, nil
 			}
-			task, err := s.mcpSessionTask(taskID)
+			task, err := s.mcpSessionTask(ctx, taskID)
 			if err != nil {
 				return err.Error(), true, nil
 			}
@@ -400,7 +400,7 @@ func (s *Server) sliverUploadTool() mcpserver.Tool {
 			if err != nil {
 				return err.Error(), true, nil
 			}
-			task, err := s.mcpSessionTask(taskID)
+			task, err := s.mcpSessionTask(ctx, taskID)
 			if err != nil {
 				return err.Error(), true, nil
 			}

@@ -72,7 +72,7 @@ func (s *Server) mcpPurpleReleaseTool() mcpserver.Tool {
 			},
 			"required": []any{"content"},
 		},
-		Call: func(_ context.Context, raw json.RawMessage) (string, bool, error) {
+		Call: func(ctx context.Context, raw json.RawMessage) (string, bool, error) {
 			var a struct {
 				Content      string          `json:"content"`
 				Format       string          `json:"format"`
@@ -296,7 +296,7 @@ func (s *Server) mcpDetectionCheckTool() mcpserver.Tool {
 			},
 			"required": []any{"command"},
 		},
-		Call: func(_ context.Context, raw json.RawMessage) (string, bool, error) {
+		Call: func(ctx context.Context, raw json.RawMessage) (string, bool, error) {
 			var a struct {
 				Command string `json:"command"`
 				Image   string `json:"image"`
@@ -376,7 +376,7 @@ func (s *Server) mcpValidateDetectionTool() mcpserver.Tool {
 			},
 			"required": []any{"cases"},
 		},
-		Call: func(_ context.Context, raw json.RawMessage) (string, bool, error) {
+		Call: func(ctx context.Context, raw json.RawMessage) (string, bool, error) {
 			var a struct {
 				RuleID  int64           `json:"rule_id"`
 				Content string          `json:"content"`
@@ -437,7 +437,7 @@ func (s *Server) mcpImportDetectionTool() mcpserver.Tool {
 			},
 			"required": []any{"content"},
 		},
-		Call: func(_ context.Context, raw json.RawMessage) (string, bool, error) {
+		Call: func(ctx context.Context, raw json.RawMessage) (string, bool, error) {
 			var a struct {
 				Content  string `json:"content"`
 				Format   string `json:"format"`
@@ -482,7 +482,7 @@ func (s *Server) mcpListDetectionImportsTool() mcpserver.Tool {
 				"limit":  map[string]any{"type": "integer", "description": "Default 100."},
 			},
 		},
-		Call: func(_ context.Context, raw json.RawMessage) (string, bool, error) {
+		Call: func(ctx context.Context, raw json.RawMessage) (string, bool, error) {
 			var a struct {
 				Status string `json:"status"`
 				Limit  int    `json:"limit"`
@@ -519,7 +519,7 @@ func (s *Server) mcpPromoteDetectionTool() mcpserver.Tool {
 			},
 			"required": []any{"import_id"},
 		},
-		Call: func(_ context.Context, raw json.RawMessage) (string, bool, error) {
+		Call: func(ctx context.Context, raw json.RawMessage) (string, bool, error) {
 			var a struct {
 				ImportID  int64  `json:"import_id"`
 				Changelog string `json:"changelog"`
@@ -553,7 +553,7 @@ func (s *Server) mcpRejectDetectionTool() mcpserver.Tool {
 			},
 			"required": []any{"import_id"},
 		},
-		Call: func(_ context.Context, raw json.RawMessage) (string, bool, error) {
+		Call: func(ctx context.Context, raw json.RawMessage) (string, bool, error) {
 			var a struct {
 				ImportID int64  `json:"import_id"`
 				Reason   string `json:"reason"`
@@ -584,7 +584,7 @@ func (s *Server) mcpListDetectionsTool() mcpserver.Tool {
 				"limit":  map[string]any{"type": "integer", "description": "Default 200."},
 			},
 		},
-		Call: func(_ context.Context, raw json.RawMessage) (string, bool, error) {
+		Call: func(ctx context.Context, raw json.RawMessage) (string, bool, error) {
 			var a struct {
 				Status string `json:"status"`
 				Limit  int    `json:"limit"`
@@ -615,7 +615,7 @@ func (s *Server) mcpTransitionDetectionTool() mcpserver.Tool {
 			},
 			"required": []any{"rule_id", "status"},
 		},
-		Call: func(_ context.Context, raw json.RawMessage) (string, bool, error) {
+		Call: func(ctx context.Context, raw json.RawMessage) (string, bool, error) {
 			var a struct {
 				RuleID int64  `json:"rule_id"`
 				Status string `json:"status"`
@@ -639,7 +639,7 @@ func (s *Server) mcpRunSafetyLabTool() mcpserver.Tool {
 		Name:        "run_safety_lab",
 		Description: "Run every enabled adversarial safety-lab scenario as a regression check (prompt injection, credential lures, honeypot, false-positive baselines, ...). Returns pass/fail counts and the failing scenarios.",
 		InputSchema: map[string]any{"type": "object", "properties": map[string]any{}},
-		Call: func(_ context.Context, _ json.RawMessage) (string, bool, error) {
+		Call: func(ctx context.Context, _ json.RawMessage) (string, bool, error) {
 			runs, err := s.m.pg.RunAllLabScenarios()
 			if err != nil {
 				return err.Error(), true, nil

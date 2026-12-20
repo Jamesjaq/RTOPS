@@ -85,12 +85,12 @@ func (s *Server) mcpAddProofTool() mcpserver.Tool {
 			},
 			"required": []any{"task_id", "finding_node_id"},
 		},
-		Call: func(_ context.Context, raw json.RawMessage) (string, bool, error) {
+		Call: func(ctx context.Context, raw json.RawMessage) (string, bool, error) {
 			args, taskID, err := splitMCPTaskID(raw)
 			if err != nil {
 				return err.Error(), true, nil
 			}
-			task, ok := s.m.Task(strconv.FormatInt(taskID, 10))
+			task, ok := s.taskFor(ctx, taskID)
 			if !ok {
 				return fmt.Sprintf("task %d not found", taskID), true, nil
 			}
@@ -157,7 +157,7 @@ func (s *Server) mcpListProofsTool() mcpserver.Tool {
 			"properties": map[string]any{"task_id": map[string]any{"type": "integer", "description": "ARTEX task id."}},
 			"required":   []any{"task_id"},
 		},
-		Call: func(_ context.Context, raw json.RawMessage) (string, bool, error) {
+		Call: func(ctx context.Context, raw json.RawMessage) (string, bool, error) {
 			var a struct {
 				TaskID json.RawMessage `json:"task_id"`
 			}

@@ -34,6 +34,7 @@ import (
 // is the exploration the task owns.
 type Task struct {
 	ID           string `json:"id"`
+	TenantID     string `json:"tenant_id,omitempty"` // isolation boundary (default tenant when empty)
 	ExpID        int64  `json:"exploration_id"`
 	Name         string `json:"name"` // 可选任务名称;空=未命名
 	CategoryID   *int64 `json:"category_id,omitempty"`
@@ -962,6 +963,7 @@ func taskFromPG(pt *pgdb.Task, store *pgdb.ExplorationStore, g *guard.Guard) *Ta
 		CoverageEnabled: pt.CoverageEnabled,
 		FirstRunAt:      unixOrZero(pt.FirstRunAt), DeadlineAt: unixOrZero(pt.DeadlineAt),
 		Store: store, Guard: g, notify: make(chan struct{}, 1),
+		TenantID: pt.TenantID,
 	}
 }
 

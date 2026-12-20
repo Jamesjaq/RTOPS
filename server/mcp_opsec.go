@@ -126,7 +126,7 @@ func (s *Server) mcpOpsecRankTool() mcpserver.Tool {
 			},
 			"required": []any{"candidates"},
 		},
-		Call: func(_ context.Context, raw json.RawMessage) (string, bool, error) {
+		Call: func(ctx context.Context, raw json.RawMessage) (string, bool, error) {
 			var a struct {
 				Candidates []opsecCandidate `json:"candidates"`
 				Image      string           `json:"image"`

@@ -65,11 +65,11 @@ func runTmux(ctx context.Context, args ...string) (string, error) {
 }
 
 // mcpSessionTask resolves the optional task_id used for guard scoping.
-func (s *Server) mcpSessionTask(taskID int64) (*Task, error) {
+func (s *Server) mcpSessionTask(ctx context.Context, taskID int64) (*Task, error) {
 	if taskID <= 0 {
 		return nil, nil
 	}
-	t, ok := s.m.Task(fmt.Sprintf("%d", taskID))
+	t, ok := s.taskFor(ctx, taskID)
 	if !ok {
 		return nil, fmt.Errorf("task %d not found", taskID)
 	}
@@ -154,7 +154,7 @@ func (s *Server) mcpSessionOpenTool() mcpserver.Tool {
 			if err != nil {
 				return err.Error(), true, nil
 			}
-			task, err := s.mcpSessionTask(taskID)
+			task, err := s.mcpSessionTask(ctx, taskID)
 			if err != nil {
 				return err.Error(), true, nil
 			}
@@ -218,7 +218,7 @@ func (s *Server) mcpSessionSendTool() mcpserver.Tool {
 			if err != nil {
 				return err.Error(), true, nil
 			}
-			task, err := s.mcpSessionTask(taskID)
+			task, err := s.mcpSessionTask(ctx, taskID)
 			if err != nil {
 				return err.Error(), true, nil
 			}

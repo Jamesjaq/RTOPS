@@ -60,7 +60,7 @@ func (s *Server) mcpEngagementDigestTool() mcpserver.Tool {
 			}
 			_ = json.Unmarshal(raw, &a)
 			id := parseMCPID(a.TaskID)
-			t, ok := s.m.Task(strconv.FormatInt(id, 10))
+			t, ok := s.taskFor(ctx, id)
 			if !ok {
 				return fmt.Sprintf("task %d not found", id), true, nil
 			}

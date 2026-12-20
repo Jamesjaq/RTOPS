@@ -9,7 +9,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/Autumn-27/artex/db"
@@ -44,13 +43,13 @@ func (s *Server) mcpExperienceRecordTool() mcpserver.Tool {
 			"properties": map[string]any{"task_id": map[string]any{"type": "integer", "description": "ARTEX task id."}},
 			"required":   []any{"task_id"},
 		},
-		Call: func(_ context.Context, raw json.RawMessage) (string, bool, error) {
+		Call: func(ctx context.Context, raw json.RawMessage) (string, bool, error) {
 			var a struct {
 				TaskID json.RawMessage `json:"task_id"`
 			}
 			_ = json.Unmarshal(raw, &a)
 			id := parseMCPID(a.TaskID)
-			task, ok := s.m.Task(strconv.FormatInt(id, 10))
+			task, ok := s.taskFor(ctx, id)
 			if !ok {
 				return fmt.Sprintf("task %d not found", id), true, nil
 			}
@@ -91,7 +90,7 @@ func (s *Server) mcpExperienceStatsTool() mcpserver.Tool {
 				"limit":     map[string]any{"type": "integer", "description": "Rows (default 100)."},
 			},
 		},
-		Call: func(_ context.Context, raw json.RawMessage) (string, bool, error) {
+		Call: func(ctx context.Context, raw json.RawMessage) (string, bool, error) {
 			var a struct {
 				Technique string `json:"technique"`
 				Limit     int    `json:"limit"`

@@ -89,6 +89,31 @@ var mcpDomainToolSpecs = []mcpDomainToolSpec{
 	{name: "add_company_scope"},
 }
 
+// mcpTenant is the caller's tenant: the session token's tenant when there is
+// one, otherwise the default boundary (loopback access).
+func (s *Server) mcpTenant(r *http.Request) string {
+	if tok := bearerToken(r); tok != "" {
+		if id, ok := s.identityForToken(tok); ok && id.Tenant != "" {
+			return id.Tenant
+		}
+	}
+	return db.DefaultTenant
+}
+
+// tenantOf returns the request's active tenant (the MCP handler puts it on
+// the context from the session token; loopback without a token is "default").
+func tenantOf(ctx context.Context) string { return db.TenantFrom(ctx) }
+
+// taskFor resolves a task only when it belongs to the request's tenant. It is
+// the single access check for tenant-scoped engagement data.
+func (s *Server) taskFor(ctx context.Context, taskID int64) (*Task, bool) {
+	t, ok := s.m.Task(strconv.FormatInt(taskID, 10))
+	if !ok || t.TenantID != tenantOf(ctx) {
+		return nil, false
+	}
+	return t, true
+}
+
 // mcpHandler builds the /mcp endpoint, including its own authentication.
 func (s *Server) mcpHandler() http.Handler {
 	srv := &mcpserver.Server{
@@ -102,7 +127,9 @@ func (s *Server) mcpHandler() http.Handler {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
-		srv.ServeHTTP(w, r)
+		// Bind the session's tenant to the request context: every task
+		// resolution reads it from there (tenantOf / taskFor).
+		srv.ServeHTTP(w, r.WithContext(db.WithTenant(r.Context(), s.mcpTenant(r))))
 	})
 }
 
@@ -244,7 +271,7 @@ func (s *Server) mcpHostTool(spec mcpHostToolSpec, probe actool.CoreTool) mcpser
 			if err != nil {
 				return err.Error(), true, nil
 			}
-			task, ok := s.m.Task(strconv.FormatInt(taskID, 10))
+			task, ok := s.taskFor(ctx, taskID)
 			if !ok {
 				return fmt.Sprintf("task %d not found", taskID), true, nil
 			}
@@ -311,7 +338,7 @@ func (s *Server) mcpSetNodeTrustTool() mcpserver.Tool {
 			},
 			"required": []any{"task_id", "node_id", "trust"},
 		},
-		Call: func(_ context.Context, raw json.RawMessage) (string, bool, error) {
+		Call: func(ctx context.Context, raw json.RawMessage) (string, bool, error) {
 			var a struct {
 				TaskID json.RawMessage `json:"task_id"`
 				NodeID int64           `json:"node_id"`
@@ -320,7 +347,7 @@ func (s *Server) mcpSetNodeTrustTool() mcpserver.Tool {
 			}
 			_ = json.Unmarshal(raw, &a)
 			id := parseMCPID(a.TaskID)
-			t, ok := s.m.Task(strconv.FormatInt(id, 10))
+			t, ok := s.taskFor(ctx, id)
 			if !ok {
 				return fmt.Sprintf("task %d not found", id), true, nil
 			}
@@ -355,14 +382,14 @@ func (s *Server) mcpTaskActivityTool() mcpserver.Tool {
 			},
 			"required": []any{"task_id"},
 		},
-		Call: func(_ context.Context, raw json.RawMessage) (string, bool, error) {
+		Call: func(ctx context.Context, raw json.RawMessage) (string, bool, error) {
 			var a struct {
 				TaskID json.RawMessage `json:"task_id"`
 				Limit  int             `json:"limit"`
 			}
 			_ = json.Unmarshal(raw, &a)
 			id := parseMCPID(a.TaskID)
-			t, ok := s.m.Task(strconv.FormatInt(id, 10))
+			t, ok := s.taskFor(ctx, id)
 			if !ok {
 				return fmt.Sprintf("task %d not found", id), true, nil
 			}
@@ -395,7 +422,7 @@ func (s *Server) mcpSetAgentTrafficBindingTool() mcpserver.Tool {
 			},
 			"required": []any{"enabled"},
 		},
-		Call: func(_ context.Context, raw json.RawMessage) (string, bool, error) {
+		Call: func(ctx context.Context, raw json.RawMessage) (string, bool, error) {
 			var a struct {
 				Enabled *bool `json:"enabled"`
 			}
@@ -413,10 +440,10 @@ func (s *Server) mcpSetAgentTrafficBindingTool() mcpserver.Tool {
 
 // mcpToolSet builds the per-call ToolSet. taskID=0 (or an unknown id) yields the
 // task-less set used by the asset/company tools.
-func (s *Server) mcpToolSet(taskID int64) (*agent.ToolSet, *Task) {
+func (s *Server) mcpToolSet(ctx context.Context, taskID int64) (*agent.ToolSet, *Task) {
 	var task *Task
 	if taskID > 0 {
-		task, _ = s.m.Task(strconv.FormatInt(taskID, 10))
+		task, _ = s.taskFor(ctx, taskID)
 	}
 	ts := agent.NewToolSet(nil, "opencode")
 	if task != nil {
@@ -453,11 +480,11 @@ func (s *Server) mcpDomainTool(spec mcpDomainToolSpec, probe actool.CoreTool) mc
 				return "task_id is required for " + spec.name + " (see list_tasks / create_task)", true, nil
 			}
 			if taskID > 0 {
-				if _, ok := s.m.Task(strconv.FormatInt(taskID, 10)); !ok {
+				if _, ok := s.taskFor(ctx, taskID); !ok {
 					return fmt.Sprintf("task %d not found (use list_tasks or create_task)", taskID), true, nil
 				}
 			}
-			ts, task := s.mcpToolSet(taskID)
+			ts, task := s.mcpToolSet(ctx, taskID)
 			var tool actool.CoreTool
 			for _, cand := range ts.MCPDomainTools() {
 				if cand.Name() == spec.name {
@@ -624,7 +651,7 @@ func (s *Server) mcpListTasksTool() mcpserver.Tool {
 		Name:        "list_tasks",
 		Description: "List ARTEX tasks (id, name, description, goal, status, created_at). Task ids scope every task tool.",
 		InputSchema: map[string]any{"type": "object", "properties": map[string]any{}},
-		Call: func(context.Context, json.RawMessage) (string, bool, error) {
+		Call: func(ctx context.Context, _ json.RawMessage) (string, bool, error) {
 			type row struct {
 				ID          string `json:"id"`
 				Name        string `json:"name"`
@@ -634,8 +661,12 @@ func (s *Server) mcpListTasksTool() mcpserver.Tool {
 				CreatedAt   int64  `json:"created_at"`
 			}
 			tasks := s.m.List()
+			tenant := tenantOf(ctx)
 			out := make([]row, 0, len(tasks))
 			for _, t := range tasks {
+				if t.TenantID != tenant {
+					continue // another tenant's engagement
+				}
 				out = append(out, row{ID: t.ID, Name: t.Name, Description: t.Description, Goal: t.Goal,
 					Status: s.resolvedTaskStatus(t), CreatedAt: t.CreatedAt})
 			}
@@ -659,7 +690,7 @@ func (s *Server) mcpCreateTaskTool() mcpserver.Tool {
 			},
 			"required": []any{"description", "goal"},
 		},
-		Call: func(_ context.Context, raw json.RawMessage) (string, bool, error) {
+		Call: func(ctx context.Context, raw json.RawMessage) (string, bool, error) {
 			var a struct {
 				Description     string `json:"description"`
 				Goal            string `json:"goal"`
@@ -676,7 +707,7 @@ func (s *Server) mcpCreateTaskTool() mcpserver.Tool {
 				return "goal is required", true, nil
 			}
 			t, err := s.m.CreateTaskWithOptions(a.Description, a.Goal, db.TaskCreateOptions{
-				Name: a.Name, CoverageEnabled: a.CoverageEnabled,
+				Name: a.Name, CoverageEnabled: a.CoverageEnabled, TenantID: tenantOf(ctx),
 			})
 			if err != nil {
 				return "create task: " + err.Error(), true, nil
@@ -712,7 +743,7 @@ func (s *Server) mcpSetTrafficCaptureTool() mcpserver.Tool {
 			},
 			"required": []any{"enabled"},
 		},
-		Call: func(_ context.Context, raw json.RawMessage) (string, bool, error) {
+		Call: func(ctx context.Context, raw json.RawMessage) (string, bool, error) {
 			var a struct {
 				Enabled *bool `json:"enabled"`
 			}
@@ -740,13 +771,13 @@ func (s *Server) mcpGetTaskTool() mcpserver.Tool {
 			"properties": map[string]any{"task_id": map[string]any{"type": "integer", "description": "ARTEX task id."}},
 			"required":   []any{"task_id"},
 		},
-		Call: func(_ context.Context, raw json.RawMessage) (string, bool, error) {
+		Call: func(ctx context.Context, raw json.RawMessage) (string, bool, error) {
 			var a struct {
 				TaskID json.RawMessage `json:"task_id"`
 			}
 			_ = json.Unmarshal(raw, &a)
 			id := parseMCPID(a.TaskID)
-			t, ok := s.m.Task(strconv.FormatInt(id, 10))
+			t, ok := s.taskFor(ctx, id)
 			if !ok {
 				return fmt.Sprintf("task %d not found", id), true, nil
 			}

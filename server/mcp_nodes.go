@@ -78,7 +78,7 @@ func (s *Server) mcpNodeRegisterTool() mcpserver.Tool {
 			},
 			"required": []any{"name", "public_key"},
 		},
-		Call: func(_ context.Context, raw json.RawMessage) (string, bool, error) {
+		Call: func(ctx context.Context, raw json.RawMessage) (string, bool, error) {
 			var a struct {
 				Name      string `json:"name"`
 				PublicKey string `json:"public_key"`
@@ -108,7 +108,7 @@ func (s *Server) mcpNodeListTool() mcpserver.Tool {
 		Name:        "node_list",
 		Description: "List registered node identities and whether they are revoked.",
 		InputSchema: map[string]any{"type": "object", "properties": map[string]any{}},
-		Call: func(_ context.Context, _ json.RawMessage) (string, bool, error) {
+		Call: func(ctx context.Context, _ json.RawMessage) (string, bool, error) {
 			nodes, err := s.m.pg.ListFleetNodes()
 			if err != nil {
 				return err.Error(), true, nil
@@ -162,7 +162,7 @@ func (s *Server) mcpNodeRevokeTool() mcpserver.Tool {
 			},
 			"required": []any{"node_id"},
 		},
-		Call: func(_ context.Context, raw json.RawMessage) (string, bool, error) {
+		Call: func(ctx context.Context, raw json.RawMessage) (string, bool, error) {
 			var a struct {
 				NodeID int64  `json:"node_id"`
 				Reason string `json:"reason"`
@@ -206,7 +206,7 @@ func (s *Server) mcpRevocationListTool() mcpserver.Tool {
 		Name:        "revocation_list",
 		Description: "Return the current signed revocation artifact and whether its signature verifies against this server's release key.",
 		InputSchema: map[string]any{"type": "object", "properties": map[string]any{}},
-		Call: func(_ context.Context, _ json.RawMessage) (string, bool, error) {
+		Call: func(ctx context.Context, _ json.RawMessage) (string, bool, error) {
 			state, err := s.m.pg.GetRevocationState()
 			if err != nil {
 				return err.Error(), true, nil
@@ -247,7 +247,7 @@ func (s *Server) mcpRevocationCheckTool() mcpserver.Tool {
 				"public_key": map[string]any{"type": "string", "description": "Or a public key (hex) to check."},
 			},
 		},
-		Call: func(_ context.Context, raw json.RawMessage) (string, bool, error) {
+		Call: func(ctx context.Context, raw json.RawMessage) (string, bool, error) {
 			var a struct {
 				NodeID    int64  `json:"node_id"`
 				PublicKey string `json:"public_key"`

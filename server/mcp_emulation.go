@@ -12,7 +12,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
@@ -107,7 +106,7 @@ func (s *Server) mcpEmulationStartTool() mcpserver.Tool {
 			},
 			"required": []any{"task_id"},
 		},
-		Call: func(_ context.Context, raw json.RawMessage) (string, bool, error) {
+		Call: func(ctx context.Context, raw json.RawMessage) (string, bool, error) {
 			var a struct {
 				TaskID     json.RawMessage `json:"task_id"`
 				Name       string          `json:"name"`
@@ -120,7 +119,7 @@ func (s *Server) mcpEmulationStartTool() mcpserver.Tool {
 			}
 			_ = json.Unmarshal(raw, &a)
 			id := parseMCPID(a.TaskID)
-			task, ok := s.m.Task(strconv.FormatInt(id, 10))
+			task, ok := s.taskFor(ctx, id)
 			if !ok {
 				return fmt.Sprintf("task %d not found", id), true, nil
 			}
@@ -181,7 +180,7 @@ func (s *Server) mcpEmulationStepTool() mcpserver.Tool {
 			},
 			"required": []any{"task_id", "plan_id", "verdict"},
 		},
-		Call: func(_ context.Context, raw json.RawMessage) (string, bool, error) {
+		Call: func(ctx context.Context, raw json.RawMessage) (string, bool, error) {
 			var a struct {
 				TaskID    json.RawMessage `json:"task_id"`
 				PlanID    int64           `json:"plan_id"`
@@ -192,7 +191,7 @@ func (s *Server) mcpEmulationStepTool() mcpserver.Tool {
 			}
 			_ = json.Unmarshal(raw, &a)
 			id := parseMCPID(a.TaskID)
-			task, ok := s.m.Task(strconv.FormatInt(id, 10))
+			task, ok := s.taskFor(ctx, id)
 			if !ok {
 				return fmt.Sprintf("task %d not found", id), true, nil
 			}
@@ -269,14 +268,14 @@ func (s *Server) mcpEmulationCoverageTool() mcpserver.Tool {
 			},
 			"required": []any{"task_id"},
 		},
-		Call: func(_ context.Context, raw json.RawMessage) (string, bool, error) {
+		Call: func(ctx context.Context, raw json.RawMessage) (string, bool, error) {
 			var a struct {
 				TaskID json.RawMessage `json:"task_id"`
 				PlanID int64           `json:"plan_id"`
 			}
 			_ = json.Unmarshal(raw, &a)
 			id := parseMCPID(a.TaskID)
-			task, ok := s.m.Task(strconv.FormatInt(id, 10))
+			task, ok := s.taskFor(ctx, id)
 			if !ok {
 				return fmt.Sprintf("task %d not found", id), true, nil
 			}
