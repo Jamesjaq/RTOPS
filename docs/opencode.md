@@ -89,12 +89,33 @@ Per task (pass `task_id`): `graph_overview`, `node_detail`, `list_facts`,
 Asset graph (task optional): `insert_assets`, `list_assets`, `list_companies`,
 `add_company_scope`.
 
-Traffic (while the recording proxy is enabled): `traffic_search`, `traffic_get`,
-`traffic_blob`.
+Traffic: `traffic_search`, `traffic_get`, `traffic_blob`, and
+`set_traffic_capture` to turn recording on/off.
+
+Finding workflow: `get_finding_traffic`, `bind_finding_traffic` (both take
+`task_id`), `update_finding_report`, `list_task_findings`,
+`get_task_node_detail`, `set_agent_traffic_binding`.
+
+Persistent sessions (tmux-backed, when tmux is installed): `session_open`,
+`session_send`, `session_read`, `session_list`, `session_kill`. They hold a
+shell between calls, which a one-shot shell cannot - use them for reverse
+shells, ssh hops and exploit consoles. Sessions are namespaced `artex-*`.
 
 `create_task` seeds the target asset from the description/goal but deliberately
 does **not** start ARTEX's engine; the task is persisted as paused so a restart
 cannot start ARTEX's planner/workers on a task that belongs to OpenCode.
+
+## Subagents, skills and the browser
+
+- Subagents in `.opencode/agents/`: `recon`, `web`, `ad`, `cloud`, `exploit`,
+  `reporter`. Dispatch them from the main operator for parallel fronts.
+- Skills in `skills/` are shared with ARTEX: `redteam-playbook`,
+  `web-methodology`, `ad-attack`, `cloud-attack`, `privesc`, `pivot`,
+  `credential-attacks`, plus the existing `api-recon`, `playwright-cli` and
+  `scopesentry`.
+- `opencode.json` registers the Playwright MCP (`browser`) for browser-driven
+  testing in this project. It is project-local; the global installer does not
+  add it.
 
 ## Guard and approvals
 
@@ -121,6 +142,11 @@ prompt.
   `ARTEX_GUARD_FAIL_CLOSED=1` to ask for confirmation instead.
 - `ARTEX_GUARD_TIMEOUT_MS` (default `5000`) bounds the check.
 - `ARTEX_GUARD_DISABLED=1` turns the relay off entirely.
+
+**Activity mirror.** The same plugin posts OpenCode's tool actions to
+`POST /activity`, so they appear in the task's timeline in the ARTEX console
+(display-only rows, never fed back to an agent). `ARTEX_MIRROR_ACTIVITY=0`
+disables it.
 
 ## Notes and limits
 

@@ -1146,6 +1146,8 @@ func (s *Server) Handler() http.Handler {
 	root.Handle("/mcp", s.mcpHandler())
 	// Guard verdict for actions the external agent executes itself (shell, edits).
 	root.HandleFunc("/guard/check", s.guardCheckHandler)
+	// Activity mirror: the external agent's actions in the task's timeline.
+	root.HandleFunc("/activity", s.mirrorActivityHandler)
 	root.Handle("/", s.webuiHandler())
 	return root
 }

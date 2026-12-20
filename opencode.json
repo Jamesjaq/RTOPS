@@ -7,6 +7,10 @@
         "url": "http://127.0.0.1:8787/mcp",
         "protocol": "legacy",
         "oauth": false
+      },
+      "browser": {
+        "type": "local",
+        "command": ["npx", "-y", "@playwright/mcp", "--headless"]
       }
     }
   },

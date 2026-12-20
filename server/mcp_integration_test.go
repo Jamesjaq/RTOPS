@@ -8,7 +8,61 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
+
+// TestActivityMirrorEndpoint: the external agent's actions land in the task's
+// activity stream, with the same auth rules as /mcp.
+func TestActivityMirrorEndpoint(t *testing.T) {
+	m, err := NewManager(t.TempDir(), "")
+	if err != nil {
+		t.Skipf("database unavailable (%v) - skipping activity mirror test", err)
+	}
+	if m.pg == nil {
+		t.Skip("postgres unavailable - skipping activity mirror test")
+	}
+	td := t.TempDir()
+	s := New(context.Background(), m, td, td, td)
+	h := s.Handler()
+	task, err := m.CreateTask("activity mirror test", "mirror one action", nil, 0, 0)
+	if err != nil {
+		t.Fatalf("create task: %v", err)
+	}
+	post := func(remote, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/activity", strings.NewReader(body))
+		req.RemoteAddr = remote
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+	marker := fmt.Sprintf("mirror-marker-%d", time.Now().UnixNano())
+	rec := post("127.0.0.1:1234", fmt.Sprintf(`{"task_id":%q,"worker":"opencode","kind":"tool_use","tool":"shell","summary":%q}`, task.ID, marker))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST /activity = %d %s", rec.Code, rec.Body.String())
+	}
+	rows, _, err := task.Store.ActivityList(nil, 0, 100)
+	if err != nil {
+		t.Fatalf("read activity: %v", err)
+	}
+	found := false
+	for _, row := range rows {
+		if strings.Contains(row.Summary, marker) {
+			found = true
+			if row.Worker != "opencode" || row.Kind != "tool_use" || row.Tool != "shell" {
+				t.Fatalf("mirrored row fields = %+v", row)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("mirrored activity %q not found in the task stream", marker)
+	}
+	if rec := post("192.0.2.1:1234", `{"task_id":"1","summary":"x"}`); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("non-loopback = %d, want 401", rec.Code)
+	}
+	if rec := post("127.0.0.1:1234", `{"task_id":"999999","summary":"x"}`); rec.Code != http.StatusNotFound {
+		t.Fatalf("unknown task = %d, want 404", rec.Code)
+	}
+}
 
 // TestMCPEndpoint drives the /mcp endpoint through the real mux and database:
 // handshake, catalog, task creation without an engine, and a task-scoped write.
