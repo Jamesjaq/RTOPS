@@ -127,7 +127,13 @@ func (s *AssetStore) AddAutoScope(taskID int64, assetType, domain, rawURL, ip st
 		if host != "" && net.ParseIP(host) == nil {
 			return s.upsertTaskScope(TaskScope{TaskID: taskID, Kind: "subdomain", Domain: host})
 		}
-		// IP-literal host or no host → fall back to ip scope if we have one.
+		// IP-literal host or no host → fall back to ip scope. An IP-literal
+		// host is itself the address to scope when the caller passed no ip,
+		// otherwise inserting a service at http://<ip>:port would leave the
+		// task scope empty and every task-scoped query would miss the asset.
+		if ip == "" && net.ParseIP(host) != nil {
+			ip = host
+		}
 		if c := ipToHostCIDR(ip); c != "" {
 			return s.upsertTaskScope(TaskScope{TaskID: taskID, Kind: "ip", Net: c})
 		}

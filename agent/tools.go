@@ -1159,7 +1159,9 @@ func (t *ToolSet) listGoals() actool.CoreTool {
 		obj(map[string]any{}),
 		func(context.Context, json.RawMessage) (actool.Result, error) {
 			g, _ := t.ts.ListByKind(db.KindGoal, 100)
-			return jsonResult(g)
+			// Same envelope as the other list tools ({count, <items>}) instead
+			// of a bare array, so consumers parse one shape everywhere.
+			return jsonResult(map[string]any{"count": len(g), "goals": g})
 		})
 }
 

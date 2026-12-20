@@ -331,9 +331,12 @@ type RecordFindingInput struct {
 	AssetIDs                                             []int64
 }
 
+// RecordedFinding is the report_finding tool result. The ids are plain JSON
+// numbers like every other id in the tool surface (they were previously
+// serialized as strings, which forced every consumer to special-case them).
 type RecordedFinding struct {
-	FindingID int64           `json:"finding_id,string"`
-	NodeID    int64           `json:"finding_node_id,string"`
+	FindingID int64           `json:"finding_id"`
+	NodeID    int64           `json:"finding_node_id"`
 	Traffic   *FindingTraffic `json:"traffic"`
 }
 

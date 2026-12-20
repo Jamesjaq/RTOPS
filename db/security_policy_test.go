@@ -8,7 +8,11 @@ import (
 
 func TestRuntimePolicyRoundTrip(t *testing.T) {
 	d := openSecurityTestDB(t)
-	defer d.Close()
+	// Cleanups run LIFO. Closing is registered FIRST so it runs LAST: a deferred
+	// Close would run before t.Cleanup and the policy restore below would write
+	// to a closed handle, silently leaving the shared test database with
+	// read_only_mode (and an egress allowlist) enabled for every later run.
+	t.Cleanup(func() { d.Close() })
 	t.Cleanup(func() {
 		_ = d.SetRuntimePolicy(RuntimePolicy{FailClosed: true, RiskEngineEnabled: true, EgressMode: "off"})
 	})
