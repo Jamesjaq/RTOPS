@@ -1971,3 +1971,35 @@ CREATE TABLE IF NOT EXISTS technique_experience (
     UNIQUE (technique, tech_stack)
 );
 CREATE INDEX IF NOT EXISTS idx_technique_experience_tech ON technique_experience(technique);
+
+-- nodes: identities that may receive signed bundles or act in a fleet.
+CREATE TABLE IF NOT EXISTS nodes (
+    id            BIGSERIAL PRIMARY KEY,
+    name          TEXT NOT NULL UNIQUE,
+    public_key    TEXT NOT NULL,
+    enrolled_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    revoked_at    TIMESTAMPTZ,
+    revoke_reason TEXT NOT NULL DEFAULT ''
+);
+-- revocation_state: the single signed, versioned node/key revocation artifact.
+-- Every node verifies its signature before trusting it; the version is monotonic
+-- so an older list can never be replayed.
+CREATE TABLE IF NOT EXISTS revocation_state (
+    id         INTEGER PRIMARY KEY CHECK (id = 1),
+    version    BIGINT NOT NULL DEFAULT 0,
+    body       JSONB  NOT NULL DEFAULT '{}'::jsonb,
+    signature  TEXT   NOT NULL DEFAULT '',
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+INSERT INTO revocation_state(id) VALUES (1) ON CONFLICT (id) DO NOTHING;
+
+-- tenants: the isolation boundary for a deployment. Engagement data is scoped
+-- to one tenant; users belong to a home tenant and the platform admin may act
+-- for any of them.
+CREATE TABLE IF NOT EXISTS tenants (
+    id          TEXT PRIMARY KEY,
+    name        TEXT NOT NULL DEFAULT '',
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    disabled_at TIMESTAMPTZ
+);
+INSERT INTO tenants(id, name) VALUES ('default', 'Default') ON CONFLICT (id) DO NOTHING;

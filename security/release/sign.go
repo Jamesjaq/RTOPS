@@ -251,6 +251,28 @@ func Sign(key ed25519.PrivateKey, p Payload) (string, error) {
 	return hex.EncodeToString(ed25519.Sign(key, raw)), nil
 }
 
+// SignBytes signs arbitrary canonical bytes (for artifacts outside the release
+// package format, such as the node revocation list).
+func SignBytes(key ed25519.PrivateKey, raw []byte) string {
+	return hex.EncodeToString(ed25519.Sign(key, raw))
+}
+
+// VerifyBytes checks a hex signature over raw bytes against a hex public key.
+func VerifyBytes(pubHex, sigHex string, raw []byte) error {
+	pub, err := hex.DecodeString(pubHex)
+	if err != nil || len(pub) != ed25519.PublicKeySize {
+		return errors.New("invalid public key")
+	}
+	sig, err := hex.DecodeString(sigHex)
+	if err != nil || len(sig) != ed25519.SignatureSize {
+		return errors.New("invalid signature")
+	}
+	if !ed25519.Verify(ed25519.PublicKey(pub), raw, sig) {
+		return errors.New("signature does not match")
+	}
+	return nil
+}
+
 // Algorithm identifiers for the package format. Adding a post-quantum
 // signature later means adding one case to the dispatchers, not changing the
 // wire format.

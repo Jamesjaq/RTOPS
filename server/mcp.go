@@ -199,6 +199,10 @@ func (s *Server) mcpTools(context.Context) []mcpserver.Tool {
 	out = append(out, s.mcpEmulationTools()...)
 	// Cross-engagement experience.
 	out = append(out, s.mcpExperienceTools()...)
+	// Node identity and the signed revocation artifact.
+	out = append(out, s.mcpNodeTools()...)
+	// Tenant registry (the isolation boundary).
+	out = append(out, s.mcpTenantTools()...)
 	// MCP ecosystem security: audit any MCP server's catalog.
 	out = append(out, s.mcpAuditTool())
 	return out
