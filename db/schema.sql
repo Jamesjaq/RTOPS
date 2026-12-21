@@ -2044,3 +2044,10 @@ CREATE TABLE IF NOT EXISTS path_rank_model (
     samples    INTEGER NOT NULL DEFAULT 0,
     trained_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- tenant_id on the remaining platform-resource tables (strict: a tenant sees
+-- only its own rows; the platform tenant is 'default').
+ALTER TABLE mcp_servers ADD COLUMN IF NOT EXISTS tenant_id TEXT NOT NULL DEFAULT 'default';
+ALTER TABLE llm_profiles ADD COLUMN IF NOT EXISTS tenant_id TEXT NOT NULL DEFAULT 'default';
+CREATE INDEX IF NOT EXISTS idx_mcp_servers_tenant ON mcp_servers(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_llm_profiles_tenant ON llm_profiles(tenant_id);

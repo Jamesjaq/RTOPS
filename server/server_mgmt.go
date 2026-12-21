@@ -916,7 +916,7 @@ func (s *Server) pgListMCP(w http.ResponseWriter, r *http.Request) {
 	if pg == nil {
 		return
 	}
-	ms, err := pg.ListMCP()
+	ms, err := pg.ListMCPByTenant(authTenant(r))
 	if err != nil {
 		writeErr(w, 500, err.Error())
 		return
@@ -937,7 +937,24 @@ func (s *Server) pgSaveMCP(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, err.Error())
 		return
 	}
+	tenant := authTenant(r)
+	m.TenantID = tenant
 	isNew := m.ID == 0
+	if !isNew {
+		// An id from another tenant is indistinguishable from a missing one.
+		own, _ := pg.ListMCPByTenant(tenant)
+		found := false
+		for _, existing := range own {
+			if existing.ID == m.ID {
+				found = true
+				break
+			}
+		}
+		if !found {
+			writeErr(w, 404, "MCP server not found")
+			return
+		}
+	}
 	id, err := pg.SaveMCP(&m)
 	if err != nil {
 		writeErr(w, 500, err.Error())
@@ -1849,7 +1866,7 @@ func (s *Server) pgListProfiles(w http.ResponseWriter, r *http.Request) {
 	if pg == nil {
 		return
 	}
-	ps, err := pg.ListProfiles()
+	ps, err := pg.ListProfilesByTenant(authTenant(r))
 	if err != nil {
 		writeErr(w, 500, err.Error())
 		return
@@ -1879,6 +1896,24 @@ func (s *Server) pgSaveProfile(w http.ResponseWriter, r *http.Request) {
 	p := body.LLMProfile
 	p.APIKey = body.APIKey
 	p.Streaming = body.Streaming == nil || *body.Streaming
+	// Tenant isolation: a new profile belongs to the caller; an update must own
+	// the row (an id from another tenant is indistinguishable from a missing one).
+	tenant := authTenant(r)
+	p.TenantID = tenant
+	if p.ID != 0 {
+		own, _ := pg.ListProfilesByTenant(tenant)
+		found := false
+		for _, existing := range own {
+			if existing.ID == p.ID {
+				found = true
+				break
+			}
+		}
+		if !found {
+			writeErr(w, 404, "LLM profile not found")
+			return
+		}
+	}
 	// 输出上限:负数无意义,归零(= 不发送该字段)。字段名开关只有 Chat Completions
 	// 用得上——anthropic 与 openai-responses 各自定死了字段名,存下来只会误导后续读者,
 	// 故非 openai 格式一律清空。未知取值同样清空,避免把 DB CHECK 的报错甩给用户。

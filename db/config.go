@@ -13,6 +13,7 @@ import (
 
 type LLMProfile struct {
 	ID            int64   `json:"id"`
+	TenantID      string  `json:"tenant_id,omitempty"` // isolation boundary; empty = platform default
 	Name          string  `json:"name"`
 	Format        string  `json:"format"`
 	BaseURL       string  `json:"base_url,omitempty"`
@@ -111,6 +112,29 @@ func (d *DB) ListProfiles() ([]*LLMProfile, error) {
 	return out, rows.Err()
 }
 
+// ListProfilesByTenant returns only the tenant's profiles (strict isolation
+// view for the API). Internal platform code keeps using ListProfiles.
+func (d *DB) ListProfilesByTenant(tenant string) ([]*LLMProfile, error) {
+	if tenant == "" {
+		tenant = DefaultTenant
+	}
+	rows, err := d.Query(`SELECT `+profileCols+` FROM llm_profiles WHERE tenant_id=$1 ORDER BY id`, tenant)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*LLMProfile
+	for rows.Next() {
+		var p LLMProfile
+		p.TenantID = tenant
+		if err := scanProfile(rows, &p.APIKeyHint, &p); err != nil {
+			return nil, err
+		}
+		out = append(out, &p)
+	}
+	return out, rows.Err()
+}
+
 // ActiveProfile returns the default (active) profile with its api key, or nil.
 func (d *DB) ActiveProfile() (*LLMProfile, error) {
 	var p LLMProfile
@@ -163,12 +187,16 @@ func (d *DB) SaveProfile(p *LLMProfile) (int64, error) {
 		hint = "…" + p.APIKey[len(p.APIKey)-4:]
 	}
 	r := p.Retry.Clamped()
+	tenant := p.TenantID
+	if tenant == "" {
+		tenant = DefaultTenant
+	}
 	if p.ID == 0 {
 		var id int64
-		err := d.QueryRow(`INSERT INTO llm_profiles(name,format,base_url,proxy,model,api_key,api_key_hint,rate_per_second,rate_per_minute,context_window_k,reasoning_effort,priority,pool_exclude,thinking_type,streaming,max_tokens,max_tokens_field,session_header_key,retry_connect_attempts,retry_connect_interval_ms,retry_empty_attempts,retry_empty_interval_ms,retry_stream_attempts,retry_stream_interval_ms)
-VALUES ($1,$2,NULLIF($3,''),NULLIF($4,''),$5,NULLIF($6,''),NULLIF($7,''),$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24) RETURNING id`,
+		err := d.QueryRow(`INSERT INTO llm_profiles(name,format,base_url,proxy,model,api_key,api_key_hint,rate_per_second,rate_per_minute,context_window_k,reasoning_effort,priority,pool_exclude,thinking_type,streaming,max_tokens,max_tokens_field,session_header_key,retry_connect_attempts,retry_connect_interval_ms,retry_empty_attempts,retry_empty_interval_ms,retry_stream_attempts,retry_stream_interval_ms,tenant_id)
+VALUES ($1,$2,NULLIF($3,''),NULLIF($4,''),$5,NULLIF($6,''),NULLIF($7,''),$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25) RETURNING id`,
 			p.Name, p.Format, p.BaseURL, p.Proxy, p.Model, p.APIKey, hint, p.RatePerSecond, p.RatePerMinute, p.ContextWindowK, p.ReasoningEffort, p.Priority, p.PoolExclude, p.ThinkingType, p.Streaming, p.MaxTokens, p.MaxTokensField, p.SessionHeaderKey,
-			r.Connect.Attempts, r.Connect.IntervalMS, r.Empty.Attempts, r.Empty.IntervalMS, r.Stream.Attempts, r.Stream.IntervalMS).Scan(&id)
+			r.Connect.Attempts, r.Connect.IntervalMS, r.Empty.Attempts, r.Empty.IntervalMS, r.Stream.Attempts, r.Stream.IntervalMS, tenant).Scan(&id)
 		return id, err
 	}
 	if p.APIKey == "" {
@@ -808,6 +836,7 @@ func (d *DB) ListPromptVersions(agentID int64) ([]PromptVersion, error) {
 
 type MCPServer struct {
 	ID        int64           `json:"id"`
+	TenantID  string          `json:"tenant_id,omitempty"` // isolation boundary; empty = platform default
 	Name      string          `json:"name"`
 	Transport string          `json:"transport"`
 	Command   string          `json:"command,omitempty"`
@@ -815,8 +844,30 @@ type MCPServer struct {
 	Env       json.RawMessage `json:"env"`
 	URL       string          `json:"url,omitempty"`
 	Enabled   bool            `json:"enabled"`
-	Insecure  bool            `json:"insecure"` // http: skip TLS cert verification (self-signed servers, issue #108)
+	Insecure  bool            `json:"insecure"`        // http: skip TLS cert verification (self-signed servers, issue #108)
 	Tools     []string        `json:"tools,omitempty"` // cached tool names (mcp_tools_cache)
+}
+
+// ListMCPByTenant returns only the tenant's servers (the strict isolation view
+// used by the API). Internal platform code keeps using ListMCP.
+func (d *DB) ListMCPByTenant(tenant string) ([]*MCPServer, error) {
+	if tenant == "" {
+		tenant = DefaultTenant
+	}
+	rows, err := d.Query(`SELECT id,name,transport,COALESCE(command,''),args,env,COALESCE(url,''),enabled,insecure FROM mcp_servers WHERE tenant_id=$1 ORDER BY id`, tenant)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []*MCPServer{}
+	for rows.Next() {
+		m := &MCPServer{TenantID: tenant}
+		if err := rows.Scan(&m.ID, &m.Name, &m.Transport, &m.Command, &m.Args, &m.Env, &m.URL, &m.Enabled, &m.Insecure); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
 }
 
 func (d *DB) ListMCP() ([]*MCPServer, error) {
@@ -917,9 +968,13 @@ func (d *DB) SaveMCP(m *MCPServer) (int64, error) {
 		env = "{}"
 	}
 	if m.ID == 0 {
+		tenant := m.TenantID
+		if tenant == "" {
+			tenant = DefaultTenant
+		}
 		var id int64
-		err := d.QueryRow(`INSERT INTO mcp_servers(name,transport,command,args,env,url,enabled,insecure) VALUES ($1,$2,NULLIF($3,''),$4,$5,NULLIF($6,''),$7,$8) RETURNING id`,
-			m.Name, m.Transport, m.Command, args, env, m.URL, m.Enabled, m.Insecure).Scan(&id)
+		err := d.QueryRow(`INSERT INTO mcp_servers(name,transport,command,args,env,url,enabled,insecure,tenant_id) VALUES ($1,$2,NULLIF($3,''),$4,$5,NULLIF($6,''),$7,$8,$9) RETURNING id`,
+			m.Name, m.Transport, m.Command, args, env, m.URL, m.Enabled, m.Insecure, tenant).Scan(&id)
 		return id, err
 	}
 	_, err := d.Exec(`UPDATE mcp_servers SET name=$1,transport=$2,command=NULLIF($3,''),args=$4,env=$5,url=NULLIF($6,''),enabled=$7,insecure=$8 WHERE id=$9`,
