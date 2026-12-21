@@ -2159,7 +2159,7 @@ func (s *Server) findings(w http.ResponseWriter, r *http.Request) {
 		// 带 page/limit → 服务端分页 {items,total,...}；不带 → 裸数组（dashboard 汇总用，
 		// 与 intents 端点的兼容策略一致）。筛选/排序统一下推到 SQL。
 		if q.Get("page") == "" && q.Get("limit") == "" {
-			fs, _ := s.m.pg.ListFindings(500)
+			fs, _ := s.m.pg.ListFindingsByTenant(authTenant(r), 500)
 			assets := s.resolveFindingAssets(fs)
 			out := make([]FindingDTO, 0, len(fs))
 			for _, f := range fs {
@@ -2170,7 +2170,7 @@ func (s *Server) findings(w http.ResponseWriter, r *http.Request) {
 		}
 		page := findingPaginationParam(q.Get("page"), 1, 0)
 		limit := findingPaginationParam(q.Get("limit"), 20, 200)
-		fs, total, err := s.m.pg.ListFindingsPage(findingFilterFromQuery(q), page, limit)
+		fs, total, err := s.m.pg.ListFindingsPage(findingFilterFromQuery(q, authTenant(r)), page, limit)
 		if err != nil {
 			writeErr(w, 500, err.Error())
 			return
@@ -2287,7 +2287,7 @@ func (s *Server) resolveAssetIDs(ids []int64) map[int64]*db.Asset {
 // findingStats serves the whole-table aggregates (stat cards + vuln-class filter)
 // for the paginated 发现 page.
 func (s *Server) findingStats(w http.ResponseWriter, r *http.Request) {
-	st, err := s.m.pg.FindingStats()
+	st, err := s.m.pg.FindingStatsByTenant(authTenant(r))
 	if err != nil {
 		writeErr(w, 500, err.Error())
 		return
@@ -2311,6 +2311,13 @@ func (s *Server) getFinding(w http.ResponseWriter, r *http.Request) {
 	if f == nil {
 		writeErr(w, 404, "finding not found")
 		return
+	}
+	// Tenant isolation: a finding belongs to its task's tenant.
+	if f.TaskID != nil {
+		if task, ok := s.m.Task(strconv.FormatInt(*f.TaskID, 10)); !ok || task.TenantID != authTenant(r) {
+			writeErr(w, 404, "finding not found")
+			return
+		}
 	}
 	assets := s.resolveAssetIDs(f.AssetIDs)
 	dto := findingFromDB(f, assets)
@@ -2366,7 +2373,7 @@ func (s *Server) findingsExport(w http.ResponseWriter, r *http.Request) {
 	case "all":
 		// 空 filter = 不加任何条件。
 	case "filtered", "":
-		filter = findingFilterFromQuery(q)
+		filter = findingFilterFromQuery(q, authTenant(r))
 	default:
 		writeErr(w, 400, "bad scope: "+scope)
 		return

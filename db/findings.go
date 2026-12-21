@@ -146,6 +146,25 @@ func (d *DB) ListFindings(limit int) ([]*DBFinding, error) {
 	return scanFindings(rows)
 }
 
+// ListFindingsByTenant is ListFindings restricted to one tenant's tasks.
+func (d *DB) ListFindingsByTenant(tenant string, limit int) ([]*DBFinding, error) {
+	if limit <= 0 {
+		limit = 500
+	}
+	rows, err := d.Query(`
+		SELECT `+findingSelectCols+`
+		FROM findings f
+		JOIN tasks t ON f.task_id = t.id
+		WHERE t.tenant_id = $1
+		ORDER BY f.created_at DESC
+		LIMIT $2`, tenant, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanFindings(rows)
+}
+
 // FindingFilter narrows a paginated findings query. Empty-string fields mean "no
 // filter on that column". Sort is "severity" (severity desc, then newest) or
 // anything else (newest first).
@@ -159,6 +178,9 @@ type FindingFilter struct {
 	// AssetScope 是资产树的节点 key(a:<id> / c:<id> / r:<domain> / __none__),
 	// 选中一个节点等于选中它的整棵子树。空 = 不按资产筛选。
 	AssetScope string
+	// Tenant restricts findings to tasks of one tenant (empty = all, for
+	// platform-internal callers).
+	Tenant string
 
 	// 下面三个由 applyAssetScope 从 AssetScope 解析而来,调用方不用设置。
 	assetIDs  []int64 // 子树里所有资产 id
@@ -187,6 +209,10 @@ func (f FindingFilter) where() (string, []any) {
 	add("severity", f.Severity)
 	add("status", f.Status)
 	add("vulnclass", f.VulnClass)
+	if f.Tenant != "" {
+		args = append(args, f.Tenant)
+		conds = append(conds, fmt.Sprintf("t.tenant_id = $%d", len(args)))
+	}
 	// task_id 是 bigint 列,按整数比较(不能走上面的文本 add);空/非法值忽略。
 	if f.TaskID == FindingUnassignedTask {
 		conds = append(conds, "(f.task_id IS NULL OR t.id IS NULL)")
@@ -547,6 +573,61 @@ type FindingTaskOption struct {
 
 // FindingStats returns whole-table counts (by severity + pending) and the sorted
 // set of distinct vuln classes.
+// FindingStatsByTenant is FindingStats restricted to one tenant's tasks. The
+// archived-task aggregates are platform-wide, so only the default tenant keeps
+// them; other tenants see live findings only.
+func (d *DB) FindingStatsByTenant(tenant string) (*FindingStats, error) {
+	if tenant == "" || tenant == DefaultTenant {
+		return d.FindingStats()
+	}
+	st := &FindingStats{VulnClasses: []string{}, Tasks: []FindingTaskOption{}}
+	err := d.QueryRow(`SELECT
+		COUNT(*),
+		COUNT(*) FILTER (WHERE f.status = 'pending'),
+		COUNT(*) FILTER (WHERE f.severity = 'critical'),
+		COUNT(*) FILTER (WHERE f.severity = 'high'),
+		COUNT(*) FILTER (WHERE f.severity = 'medium'),
+		COUNT(*) FILTER (WHERE f.severity = 'low')
+		FROM findings f JOIN tasks t ON f.task_id = t.id WHERE t.tenant_id = $1`, tenant).
+		Scan(&st.Total, &st.Pending, &st.Critical, &st.High, &st.Medium, &st.Low)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := d.Query(`SELECT DISTINCT f.vulnclass FROM findings f JOIN tasks t ON f.task_id = t.id
+		WHERE t.tenant_id = $1 AND f.vulnclass <> '' ORDER BY f.vulnclass`, tenant)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var vc string
+		if err := rows.Scan(&vc); err != nil {
+			return nil, err
+		}
+		st.VulnClasses = append(st.VulnClasses, vc)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	trows, err := d.Query(`SELECT f.task_id, COALESCE(t.name, ''), COALESCE(t.description, ''), COUNT(*)
+		FROM findings f JOIN tasks t ON f.task_id = t.id
+		WHERE t.tenant_id = $1
+		GROUP BY f.task_id, t.name, t.description
+		ORDER BY MAX(f.created_at) DESC`, tenant)
+	if err != nil {
+		return nil, err
+	}
+	defer trows.Close()
+	for trows.Next() {
+		var opt FindingTaskOption
+		if err := trows.Scan(&opt.ID, &opt.Name, &opt.Description, &opt.Count); err != nil {
+			return nil, err
+		}
+		st.Tasks = append(st.Tasks, opt)
+	}
+	return st, trows.Err()
+}
+
 func (d *DB) FindingStats() (*FindingStats, error) {
 	st := &FindingStats{VulnClasses: []string{}, Tasks: []FindingTaskOption{}}
 	err := d.QueryRow(`SELECT
