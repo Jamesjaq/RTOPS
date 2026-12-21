@@ -2025,3 +2025,22 @@ CREATE TABLE IF NOT EXISTS node_leases (
     expires_at TIMESTAMPTZ NOT NULL,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- path_outcomes: labelled plan outcomes - the training data for the learned
+-- path ranker. Features are extracted when recorded so the vocabulary can
+-- evolve without re-reading old plans.
+CREATE TABLE IF NOT EXISTS path_outcomes (
+    id         BIGSERIAL PRIMARY KEY,
+    task_id    BIGINT NOT NULL DEFAULT 0,
+    features   JSONB NOT NULL DEFAULT '{}'::jsonb,
+    success    BOOLEAN NOT NULL DEFAULT false,
+    note       TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+-- path_rank_model: the single trained model (weights + sample count).
+CREATE TABLE IF NOT EXISTS path_rank_model (
+    id         INTEGER PRIMARY KEY CHECK (id = 1),
+    weights    JSONB NOT NULL DEFAULT '{}'::jsonb,
+    samples    INTEGER NOT NULL DEFAULT 0,
+    trained_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

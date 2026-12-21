@@ -224,6 +224,8 @@ func (s *Server) mcpTools(context.Context) []mcpserver.Tool {
 	out = append(out, s.mcpPlannerTools()...)
 	// Adversary emulation plans and ATT&CK coverage.
 	out = append(out, s.mcpEmulationTools()...)
+	// Learned path ranking (data-gated).
+	out = append(out, s.mcpPathRankTools()...)
 	// Cross-engagement experience.
 	out = append(out, s.mcpExperienceTools()...)
 	// Node identity and the signed revocation artifact.
