@@ -43,6 +43,41 @@ func (e *Engine) acquireTaskLease(taskID string) bool {
 	return ok
 }
 
+// reconcileLeases adopts tasks whose owning node disappeared. A task is only
+// adopted when its lease row exists and has expired: that is exactly the
+// "the other node died" case, and it keeps this loop from starting engines for
+// tasks that were never admitted. Called from the scheduler tick.
+func (s *Server) reconcileLeases() {
+	if s.m == nil || s.m.pg == nil || s.engine == nil {
+		return
+	}
+	leases, err := s.m.pg.ListLeases()
+	if err != nil {
+		return
+	}
+	now := time.Now()
+	expired := map[string]bool{}
+	for _, lease := range leases {
+		if !lease.ExpiresAt.After(now) {
+			expired[lease.Key] = true // orphaned: its holder stopped renewing
+		}
+	}
+	if len(expired) == 0 {
+		return
+	}
+	for _, task := range s.m.List() {
+		if s.engine.Started(task.ID) || !expired[taskLeaseKey(task.ID)] {
+			continue
+		}
+		lifecycle := task.lifecycleSnapshot()
+		if lifecycle.Paused || lifecycle.Queued || isTerminalStatus(lifecycle.Status) {
+			continue
+		}
+		log.Printf("[fleet] adopting task %s after its owner's lease expired", task.ID)
+		s.engine.Run(s.ctx, task)
+	}
+}
+
 // holdTaskLease renews the lease until the runtime stops, then releases it.
 func (e *Engine) holdTaskLease(ctx context.Context, taskID string) {
 	if e.m == nil || e.m.pg == nil {
