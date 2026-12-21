@@ -69,6 +69,21 @@ func TestScopeAllows(t *testing.T) {
 	}
 }
 
+// TestProxySpecsAreNotTargets: the recording proxy's own address must not count
+// as an out-of-scope target.
+func TestProxySpecsAreNotTargets(t *testing.T) {
+	in := json.RawMessage(`{"command":"curl -k -x http://127.0.0.1:8788 https://portal.mksu.ac.ke/ && HTTPS_PROXY=http://127.0.0.1:8788 curl https://lms.mksu.ac.ke/","url":"https://portal.mksu.ac.ke/"}`)
+	text := scopeText("Bash", in)
+	for _, host := range extractTargets(text) {
+		if host == "127.0.0.1" {
+			t.Fatalf("proxy address counted as a target: %v", extractTargets(text))
+		}
+	}
+	if got := outOfScopeTargets([]db.TaskScope{{Kind: "subdomain", Domain: "portal.mksu.ac.ke"}}, text); len(got) != 1 || got[0] != "lms.mksu.ac.ke" {
+		t.Fatalf("out of scope = %v, want [lms.mksu.ac.ke]", got)
+	}
+}
+
 func TestOutOfScopeTargets(t *testing.T) {
 	entries := []db.TaskScope{{Kind: "ip", Net: "127.0.0.1/32"}}
 	got := outOfScopeTargets(entries, "curl http://10.0.0.5/ && curl http://127.0.0.1:8899/")

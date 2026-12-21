@@ -107,7 +107,7 @@ func scopeText(_ string, input json.RawMessage) string {
 		Text    string `json:"text"`
 	}
 	_ = json.Unmarshal(input, &a)
-	return strings.Join([]string{a.Command, a.URL, a.Text, string(input)}, "\n")
+	return stripProxySpecs(strings.Join([]string{a.Command, a.URL, a.Text, string(input)}, "\n"))
 }
 
 // normalizeGuardInput accepts either a JSON object (the ARTEX tool input) or a

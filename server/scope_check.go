@@ -119,6 +119,14 @@ func scopeAllows(entries []db.TaskScope, host string) bool {
 	return false
 }
 
+// proxySpecRe matches proxy options and assignments. The proxy is the
+// operator's own infrastructure (ARTEX's recording proxy is on loopback), so it
+// must not be mistaken for a target: `curl -x http://127.0.0.1:8788 target` is a
+// call to the target.
+var proxySpecRe = regexp.MustCompile(`(?i)(?:-x|--proxy)(?:=|\s+)\S+|(?:https?|all|no)_proxy=\S+`)
+
+func stripProxySpecs(text string) string { return proxySpecRe.ReplaceAllString(text, " ") }
+
 // outOfScopeTargets returns the extracted hosts not covered by the scope.
 func outOfScopeTargets(entries []db.TaskScope, text string) []string {
 	if len(entries) == 0 {
